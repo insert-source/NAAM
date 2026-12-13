@@ -58,7 +58,23 @@ button{white-space:normal;overflow-wrap:anywhere}
 @media(min-width:1500px){.metrics{grid-template-columns:repeat(8,minmax(0,1fr))}}
 @media(max-width:1200px){.social-desk{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}.activity-side{grid-column:1/-1}.activity-side .quick{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))}}
 @media(max-width:700px){.social-desk,.management-grid,.dashboard{grid-template-columns:minmax(0,1fr)}.social-center{order:-1}.activity-side{grid-column:auto}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@font-face {
+    font-family: 'Mona';
+    src: url('./Mona12.ttf');
+    font-weight: 400;
+    font-display: swap;
+}
 
+@font-face {
+    font-family: 'Mona';
+    src: url('./Mona12-Bold.ttf');
+    font-weight: 700;
+    font-display: swap;
+}
+
+* {
+    font-family: 'Mona', monospace !important;
+}
 </style><header><b>✦ STAR DAYS</b><span id="head">IDOL LIFE SIM</span></header><main id="app"></main><nav id="nav" class="hidden"></nav><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sb=window.supabase.createClient('https://zflyufkyycugswtmgmby.supabase.co','sb_publishable_GKt2RLlHrov3EtJxoGFZCQ_v-FBm-K9',{auth:{storageKey:'star-days-idol-auth-v1'}});const key='star-days-auth-preview-v2';let db=JSON.parse(localStorage.getItem(key)||'{"users":[],"posts":[],"groups":[],"votes":[],"ships":{},"fics":[]}'), me=null, page='home', photo='';const save=()=>localStorage.setItem(key,JSON.stringify(db));const uid=()=>crypto.randomUUID?.()||String(Date.now()+Math.random());const money=n=>Number(n).toLocaleString('ko-KR')+'원';const stats=['VOCAL','DANCE','RAP','CHARM','SENSE','PRODUCE'];const colors=['#382b3e','#9b6749','#e6c176','#c45d78','#7776bd','#eeeeee'];const skins=['#f5c9a9','#d99c75','#a96b50','#754a39'];const clothes=['#8c78c9','#ec91aa','#75b6aa','#45536c','#f1d47c'];const defaultLook={hair:0,skin:0,cloth:0,style:0,eyes:0,eyeColor:0,pants:0,shoes:0,hat:0,accessory:0,outfit:0};

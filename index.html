@@ -1433,16 +1433,95 @@ async function worldEditAgency(id){
  try{await worldWrite('agency',{p_id:id,p_agency:value.trim()});await worldRefresh(true);}catch(err){alert(err.message);}
 }
 async function worldCreate(){
- if(worldBusy||me?.role!=='ADMIN')return;
- const a=$('#eventA')?.value,b=$('#eventB')?.value,body=$('#eventIncident')?.value.trim(),headline=$('#eventHeadline')?.value.trim();
- const mode=$('#eventAgency').value,agency=mode==='custom'?$('#eventAgencyText').value.trim():worldAgencyTexts[mode];if(mode==='custom'&&!agency)return alert('공식 입장을 작성하세요.');
- if(!a||!b||!body)return alert('멤버 두 명과 사건 내용을 입력하세요.');
- const names=[worldState.members.find(m=>m.id===a)?.name,worldState.members.find(m=>m.id===b)?.name];
- if(!confirm(names.join(' × ')+' 열애설을 선택한 설정으로 공개할까요? 캐입은 두 당사자만 제출합니다.'))return;
- worldBusy=true;worldPairOptions();const owner=me.id;
- try{const status=$('#eventAdminStatus');if(status)status.textContent='최초 댓글 생성 중… 아직 사건은 공개되지 않았습니다.';const {data,error}=await sb.functions.invoke('idol-ai',{body:{mode:'event_initial',event_input:{p_a:a,p_b:b,p_body:body,p_headline:headline||null,p_agency:agency,p_boom:$('#eventBoom').checked,p_auto_popup:$('#eventAutoPopup').checked}}});if(error){let msg=error.message;try{msg=(await error.context.json()).error||msg}catch{}throw Error(msg);}if(data?.error)throw Error(data.error);if(me?.id!==owner)return;const msg=$('#eventAdminStatus');if(msg)msg.textContent='사건이 공개되었습니다. 당사자 지문을 기다리는 중입니다.';await worldRefresh(true);}
- catch(e){const msg=$('#eventAdminStatus');if(msg)msg.textContent=e.message;else alert(e.message);}
- finally{if(me?.id===owner){worldBusy=false;worldPairOptions();}}
+ if(worldBusy || me?.role !== 'ADMIN') return;
+
+ const a = $('#eventA')?.value;
+ const b = $('#eventB')?.value;
+ const body = $('#eventIncident')?.value.trim();
+ const headline = $('#eventHeadline')?.value.trim();
+ const mode = $('#eventAgency')?.value;
+ const agency = mode === 'custom'
+   ? $('#eventAgencyText')?.value.trim()
+   : worldAgencyTexts[mode];
+
+ const boom = $('#eventBoom')?.checked ?? false;
+ const autoPopup = $('#eventAutoPopup')?.checked ?? true;
+
+ if(mode === 'custom' && !agency)
+   return alert('공식 입장을 작성하세요.');
+
+ if(!a || !b || !body)
+   return alert('멤버 두 명과 사건 내용을 입력하세요.');
+
+ if(a === b)
+   return alert('서로 다른 멤버를 선택하세요.');
+
+ const names = [
+   worldState.members.find(m => m.id === a)?.name,
+   worldState.members.find(m => m.id === b)?.name
+ ];
+
+ if(!confirm(names.join(' × ') +
+   ' 열애설을 공개할까요?')) return;
+
+ const owner = me.id;
+ worldBusy = true;
+
+ try {
+   worldPairOptions();
+
+   const status = $('#eventAdminStatus');
+   if(status)
+     status.textContent = '최초 댓글 생성 중…';
+
+   console.log('[EVENT] AI 요청 시작');
+
+   const {data, error} = await sb.functions.invoke(
+     'idol-ai',
+     {
+       body: {
+         mode: 'event_initial',
+         event_input: {
+           p_a: a,
+           p_b: b,
+           p_body: body,
+           p_headline: headline || null,
+           p_agency: agency,
+           p_boom: boom,
+           p_auto_popup: autoPopup
+         }
+       }
+     }
+   );
+
+   console.log('[EVENT] 응답:', data, error);
+
+   if(error){
+     let msg = error.message;
+     try {
+       msg = (await error.context.json()).error || msg;
+     } catch {}
+     throw Error(msg);
+   }
+
+   if(data?.error) throw Error(data.error);
+
+   if(me?.id !== owner) return;
+
+   await worldRefresh(true);
+
+   alert('사건 생성 요청이 완료되었습니다.');
+
+ } catch(e) {
+   console.error('[EVENT] 생성 실패:', e);
+   alert('열애설 발생 실패: ' + e.message);
+
+ } finally {
+   if(me?.id === owner){
+     worldBusy = false;
+     worldPairOptions();
+   }
+ }
 }
 async function worldCancel(id){
  if(worldBusy||!confirm('진행 중인 사건을 취소할까요? 사건 발생으로 오른 다른 커플링 점수만 회수하고 기사도 숨깁니다. 개인 수치는 정산되지 않습니다.'))return;

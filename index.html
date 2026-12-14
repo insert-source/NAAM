@@ -1416,7 +1416,13 @@ async function newsReply(id){
 }
 async function newsRetro(id,op){if(!confirm(op==='reply'?'관련 멤버 전원에게 캐입 답변을 요청할까요?':'다른 커플링을 랜덤 증감시킬까요?'))return;const {error}=await sb.rpc('idol_news_retro',{p_id:id,p_op:op});if(error)return alert(error.message);await worldRefresh(true);if(page==='fandom')loadShips();}
 function worldRow(e){
- if(e.kind==='news')return '<details class="world-article" data-world-event="'+esc(e.id)+'"><summary><b>'+esc(e.headline)+'</b> · '+esc(e.category)+'</summary>'+worldArticle(e)+replyStatus(e)+(me?.role==='ADMIN'&&!e.request_reply&&e.members?.length?'<button data-id="'+esc(e.id)+'" onclick="newsRetro(this.dataset.id,\'reply\')">캐입 답변 요청</button>':'')+(me?.role==='ADMIN'&&e.category==='열애설'&&!e.boom_effects?'<button data-id="'+esc(e.id)+'" onclick="newsRetro(this.dataset.id,\'boom\')">랜덤 증감 적용</button>':'')+(me?.role==='ADMIN'&&e.request_reply&&!e.followup&&e.reply_status?.length&&e.reply_status.every(r=>r.submitted)?'<button data-id="'+esc(e.id)+'" onclick="newsFollowup(this.dataset.id)">AI 후속 기사 생성</button>':'')+(e.needs_reply?'<button data-id="'+esc(e.id)+'" onclick="newsReply(this.dataset.id)">캐입 답변 작성</button>':'')+(me?.role==='ADMIN'&&!e.effects&&e.effects_enabled!==false?'<button data-id="'+esc(e.id)+'" onclick="newsApply(this.dataset.id)">수치 변동 적용</button>':'')+'<button data-event="'+esc(e.id)+'" onclick="worldOpenById(this.dataset.event)">기사 보기</button></details>';
+ if(e.kind==='news'){const initial= '<details class="world-article" data-world-event="'+esc(e.id)+'"><summary><b>'+esc(e.headline)+'</b> · '+esc(e.category)+'</summary>'+worldArticle({...e,followup:null})+replyStatus(e)+(me?.role==='ADMIN'&&!e.request_reply&&e.members?.length?'<button data-id="'+esc(e.id)+'" onclick="newsRetro(this.dataset.id,\'reply\')">캐입 답변 요청</button>':'')+(me?.role==='ADMIN'&&e.category==='열애설'&&!e.boom_effects?'<button data-id="'+esc(e.id)+'" onclick="newsRetro(this.dataset.id,\'boom\')">랜덤 증감 적용</button>':'')+(me?.role==='ADMIN'&&e.request_reply&&!e.followup&&e.reply_status?.length&&e.reply_status.every(r=>r.submitted)?'<button data-id="'+esc(e.id)+'" onclick="newsFollowup(this.dataset.id)">AI 후속 기사 생성</button>':'')+(e.needs_reply?'<button data-id="'+esc(e.id)+'" onclick="newsReply(this.dataset.id)">캐입 답변 작성</button>':'')+(me?.role==='ADMIN'&&!e.effects&&e.effects_enabled!==false?'<button data-id="'+esc(e.id)+'" onclick="newsApply(this.dataset.id)">수치 변동 적용</button>':'')+'<button data-event="'+esc(e.id)+'" onclick="worldPublicOpen(worldState.events.find(x=>x.id===this.dataset.event),\'initial\',true)">기사 보기</button></details>';
+ if(!e.followup)return initial;
+ const raw=String(e.followup),split=raw.indexOf('\n\n'),first=split>=0?raw.slice(0,split).trim():'',hasTitle=!!first&&first.length<=120&&!first.includes('\n');
+ const body=hasTitle?raw.slice(split+2).trim():raw;
+ return initial+'<details class="world-article" style="margin-left:18px" data-world-event="'+esc(e.id+':followup')+'"><summary>ㄴ <b>'+esc(hasTitle?first:'후속 기사')+'</b> · 후속 기사</summary><p class="world-copy">'+esc(body)+'</p>'+(e.followup_comments?'<p class="world-copy"><b>네티즌 댓글</b><br>'+esc(e.followup_comments)+'</p>':'')+(e.followup_effects?newsEffectMarkup({...e,effects:e.followup_effects,showFollowupWave:true}).replace('실제 수치 변동','후속 기사 수치 변동'):'')+'<button data-event="'+esc(e.id)+'" onclick="worldOpenById(this.dataset.event)">후속 기사 보기</button></details>';
+ }
+
  const mine=e.mine,admin=me?.role==='ADMIN',canAct=mine||admin;
  let ops='<button data-event="'+esc(e.id)+'" onclick="worldOpenById(this.dataset.event)">사건 팝업 보기</button>';
  if(mine&&e.status==='pending'&&!e.my_submitted)ops+='<button data-event="'+esc(e.id)+'" onclick="worldOpenById(this.dataset.event)">캐입 작성</button>';
@@ -1582,7 +1588,7 @@ async function worldResolve(id){
  catch(e){if(me?.id===owner)worldErrors.set(id,e.message||'AI 생성 실패');}
  finally{if(me?.id===owner){worldRunning.delete(id);await worldRefresh(true);worldPaint();}}
 }
-function worldOpenById(id){const e=worldState.events.find(x=>x.id===id);if(e){if(e.mine&&((e.status==='pending'&&!e.my_submitted)||e.status==='resolved'))worldOpen(e,true);else worldPublicOpen(e,e.status==='resolved'?'resolved':'initial',true);}}
+function worldOpenById(id){const e=worldState.events.find(x=>x.id===id);if(e){if(e.kind==='news')worldPublicOpen(e,e.followup?'followup':'initial',true);else if(e.mine&&((e.status==='pending'&&!e.my_submitted)||e.status==='resolved'))worldOpen(e,true);else worldPublicOpen(e,e.status==='resolved'?'resolved':'initial',true);}}
 function worldPublicKey(e,phase){return 'stardays:event:v2:'+me.id+':'+e.id+':'+phase;}
 function worldPublicSeen(e,phase){const k=worldPublicKey(e,phase);try{return worldDismissed.has(k)||localStorage.getItem(k)==='1';}catch{return worldDismissed.has(k);}}
 function worldPublicMark(e,phase){const k=worldPublicKey(e,phase);worldDismissed.add(k);try{localStorage.setItem(k,'1');}catch{}}
@@ -1594,7 +1600,7 @@ function worldMaybePopup(){
  const e=rows.find(x=>x.mine&&x.status==='pending'&&!x.my_submitted&&!worldDismissed.has(x.id+':pending'))
   ||rows.find(x=>x.mine&&x.status==='resolved'&&!x.my_seen&&!worldDismissed.has(x.id+':resolved'));
  if(e){worldOpen(e,false);return;}
- const news=rows.find(x=>x.auto_popup!==false&&!worldPublicSeen(x,'initial')&&(!x.mine||x.my_submitted)&&!worldDismissed.has(x.id+':pending'));
+ const news=rows.find(x=>!(x.kind==='news'&&x.followup)&&x.auto_popup!==false&&!worldPublicSeen(x,'initial')&&(!x.mine||x.my_submitted)&&!worldDismissed.has(x.id+':pending'));
  if(news){worldPublicOpen(news,'initial',true);return;}
  const follow=rows.find(x=>x.kind==='news'&&x.followup&&x.auto_popup!==false&&!worldPublicSeen(x,'followup'));if(follow){worldPublicOpen(follow,'followup',true);return;}
  const result=rows.find(x=>x.auto_popup!==false&&!x.mine&&x.status==='resolved'&&!worldPublicSeen(x,'resolved'));
@@ -1603,8 +1609,12 @@ function worldMaybePopup(){
 function worldPublicOpen(e,phase,manual=false){
  if(!me||(!manual&&e.mine)||document.hidden||$('#worldEventPopup'))return;
  const owner=me.id,done=phase==='resolved',d=document.createElement('dialog');d.id='worldEventPopup';d.className='world-dialog';d.dataset.event=e.id;
- const article=done?worldArticle(e,true):worldArticle({...e,status:'pending'},true);
- d.innerHTML='<div class="world-dialog-head"><b>'+(e.kind==='news'?(phase==='followup'?'후속 기사':'기사 속보'):done?'사건 후속 보도':'긴급 사건 발생!')+'</b><button type="button" class="world-close">확인</button></div><div class="world-dialog-body"><h2>'+esc(e.headline)+'</h2>'+article+'</div>';
+ const isFollow=e.kind==='news'&&phase==='followup'&&!!e.followup;
+ const raw=String(e.followup||'');const split=raw.indexOf('\n\n');const first=split>=0?raw.slice(0,split).trim():'';const hasTitle=!!first&&first.length<=120&&!first.includes('\n');
+ const headline=isFollow?(hasTitle?first:'후속 기사'):e.headline;
+ const followBody=hasTitle?raw.slice(split+2).trim():raw;
+ const article=isFollow?'<p class="world-copy">'+esc(followBody)+'</p>'+(e.followup_comments?'<p class="world-copy"><b>네티즌 댓글</b><br>'+esc(e.followup_comments)+'</p>':'')+(e.followup_effects?newsEffectMarkup({...e,effects:e.followup_effects,showFollowupWave:true}).replace('실제 수치 변동','후속 기사 수치 변동'):''):done?worldArticle(e,true):worldArticle({...e,followup:null,status:'pending'},true);
+ d.innerHTML='<div class="world-dialog-head"><b>'+(e.kind==='news'?(phase==='followup'?'후속 기사':'기사 속보'):done?'사건 후속 보도':'긴급 사건 발생!')+'</b><button type="button" class="world-close">확인</button></div><div class="world-dialog-body"><h2>'+esc(headline)+'</h2>'+article+'</div>';
  document.body.append(d);d.showModal();inboxPlay();
  const finish=()=>{if(me?.id!==owner)return;worldPublicMark(e,phase);worldCloseDialog(d);};
  d.querySelector('.world-close').onclick=finish;d.addEventListener('cancel',ev=>{ev.preventDefault();finish();});

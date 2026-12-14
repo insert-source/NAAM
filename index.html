@@ -1012,9 +1012,9 @@ function avatarURL(raw){
  if(!m)return '';
  try{const bytes=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0));return URL.createObjectURL(new Blob([bytes],{type:m[1]}));}catch{return '';}
 }
-function cacheAvatar(id,raw){
+function cacheAvatar(id,raw,etag=null){
  const old=inboxAvatars.get(id);const url=avatarURL(raw);
- inboxAvatars.set(id,{url,at:Date.now()});
+ inboxAvatars.set(id,{url,etag,at:Date.now()});
  if(old?.url?.startsWith('blob:'))URL.revokeObjectURL(old.url);
 }
 function chatAvatarMarkup(m){
@@ -1037,10 +1037,10 @@ async function loadInboxAvatars(){
  const ids=[...new Set([...document.querySelectorAll('#chatlog [data-avatar-id]')].map(el=>el.dataset.avatarId))].filter(id=>/^[0-9a-f-]{36}$/i.test(id)&&Date.now()-(inboxAvatars.get(id)?.at||0)>AVATAR_TTL);
  if(!ids.length||avatarJob)return;
  const job=(async()=>{for(let i=0;i<ids.length;i+=4){
-  const batch=ids.slice(i,i+4);const {data,error}=await readRPC('idol_chat_avatars',{p_ids:batch});
+  const batch=ids.slice(i,i+4);const {data,error}=await readRPC('idol_chat_avatars_cached',{p_ids:batch,p_known:Object.fromEntries(batch.filter(id=>inboxAvatars.get(id)?.etag).map(id=>[id,inboxAvatars.get(id).etag]))});
   if(me?.id!==owner||avatarOwner!==owner)return;
-  if(error){for(const id of batch){const old=inboxAvatars.get(id);inboxAvatars.set(id,{url:old?.url||'',at:Date.now()-AVATAR_TTL+60000});}return;}
-  for(const id of batch)cacheAvatar(id,data?.[id]||null);
+  if(error){for(const id of batch){const old=inboxAvatars.get(id);inboxAvatars.set(id,{...old,url:old?.url||'',at:Date.now()-AVATAR_TTL+60000});}return;}
+  for(const id of batch){const v=data?.[id],old=inboxAvatars.get(id);if(v&&old&&v.etag===old.etag&&!Object.hasOwn(v,'photo'))old.at=Date.now();else cacheAvatar(id,v?.photo||null,v?.etag||null);}
   paintInboxAvatars();
  }})();
  avatarJob=job;try{await job;}finally{if(avatarJob===job)avatarJob=null;}
@@ -1133,7 +1133,7 @@ async function inboxRefresh(){
  if(inboxFlight){inboxQueued=true;return inboxFlight;}
  const owner=me.id,active=inboxActive(),els=Object.fromEntries(active.map(k=>[k,inboxElement(k)]));
  const cursors=Object.fromEntries(inboxStreams.filter(k=>inboxState[k].cursor!==null).map(k=>[k,inboxState[k].cursor]));
- const windows=Object.fromEntries(active.map(k=>{const s=inboxState[k];return [k,{start:s.start??s.pos?.seq??null,limit:s.limit,...(s.before?{before:s.before}:{}),...(s.target?{target:s.target}:{})}]}));
+ const windows=Object.fromEntries(active.map(k=>{const s=inboxState[k];return [k,{start:s.start??s.pos?.seq??null,limit:s.limit,...(s.etag?{etag:s.etag}:{}),...(s.before?{before:s.before}:{}),...(s.target?{target:s.target}:{})}]}));
  const task=(async()=>{try{
   lastInboxRead=Date.now();const {data,error}=await readRPC('idol_inbox_snapshot',{p_cursors:cursors,p_windows:windows});
   if(error)throw error;if(me?.id!==owner)return;
@@ -1150,7 +1150,7 @@ async function inboxRefresh(){
    // Do not discard a response just because the user switched a mobile tab.
    if(els[k]&&inboxElement(k)===els[k]){
     if(s.before===windows[k]?.before)s.before=null;if(s.target===windows[k]?.target)s.target=null;
-    try{inboxRender(k,d,els[k]);}catch(e){renderFailed=true;inboxError(k,els[k],e);}
+    try{if(d.rows===null){if(!s.etag||d.etag!==s.etag)throw Error('캐시 불일치');d.rows=s.rows;}inboxRender(k,d,els[k]);s.etag=d.etag||null;}catch(e){renderFailed=true;inboxError(k,els[k],e);}
    }else if(els[k]&&inboxElement(k))inboxQueued=true;
   }
   inboxSave();inboxBadges();if(ping)inboxPlay();loadInboxAvatars().catch(()=>{});
@@ -1205,7 +1205,7 @@ const READ_DEADLINE=18000;
 let readFailureAt=0,readFailureMessage='',readFailureKey='',readFailurePage='';
 const readQueue=[];let activeReads=0;
 const readLabels={idol_inbox_snapshot:'대화·피드',idol_group_state:'그룹',idol_my_group_fame:'그룹 인기',idol_album_state:'앨범',idol_concert_state:'콘서트',idol_get_stats:'능력치',idol_character_directory:'멤버 능력치',idol_wardrobe_command:'의상 상점',idol_boble_read:'보블',idol_ai_memory_admin:'AI 장기기억',idol_ai_style:'AI 말투 설정',idol_ship_command:'커플링 차트',idol_fandom_state:'팬덤',idol_item_command:'장소·아이템',idol_admin_console:'운영 관리',idol_line_admin:'랜덤 지문',idol_balance_admin:'밸런스',idol_fic_feed:'팬 창작',idol_career:'캐릭터 기록',idol_public_reactions:'공개 반응'};
-const quietReads=new Set(['idol_event_manage','idol_concert_popup','idol_stage_names','idol_founding_status','idol_test_mode','idol_chat_avatars','idol_ai_read','idol_my_group_fame','idol_album_reactions_read','idol_ai_usage_state','idol_fic_used']);
+const quietReads=new Set(['idol_event_manage','idol_concert_popup','idol_stage_names','idol_founding_status','idol_test_mode','idol_chat_avatars','idol_chat_avatars_cached','idol_ai_read','idol_my_group_fame','idol_album_reactions_read','idol_ai_usage_state','idol_fic_used']);
 function readSlot(work,priority=1){
  return new Promise(resolve=>{
   readQueue.push({work,priority,resolve,inserted:Date.now()});
@@ -1254,7 +1254,7 @@ function trackedRead(key,work){
   if(owner!=='session'&&current!=='session'&&current!==owner)return {data:null,error:{message:'계정이 변경되었습니다.',code:'CANCELLED'}};
   if(requestPage!==page&&name!=='profiles'&&name!=='idol_get_stats'&&!quietReads.has(name))return {data:null,error:{message:'화면이 변경되었습니다.',code:'CANCELLED'}};
   if(navigator.onLine===false)return {data:null,error:{message:'인터넷 연결이 끊겼습니다.',code:'OFFLINE'}};
-  return deadline(work,name==='idol_chat_avatars'?25000:READ_DEADLINE);
+  return deadline(work,['idol_chat_avatars','idol_chat_avatars_cached'].includes(name)?25000:READ_DEADLINE);
  },priority).then(result=>{
   if(result.error&&result.error.code!=='CANCELLED'){
    if(quietReads.has(name)||name==='idol_inbox_snapshot'){if(readBackoff.size>300)readBackoff.clear();readBackoff.set(id,{until:Date.now()+30000,result});}

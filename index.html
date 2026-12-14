@@ -1374,7 +1374,7 @@ function worldArticle(e,full=false){
  const textPart=(label,body)=>body?'<p class="world-copy"><b>'+esc(label)+'</b><br>'+esc(body)+'</p>':'';
  const wave=Array.isArray(e.ship_wave)?e.ship_wave:[];
  const waveMarkup=wave.length?'<div class="world-effects world-ship-wave"><b>팬덤 커플링 붐업</b>'+wave.map(p=>'<div class="world-ship-row"><span>'+esc(p.name_a)+' × '+esc(p.name_b)+'</span><strong>'+worldDelta(p.gain)+'점</strong></div>').join('')+'</div>':'';
- return textPart('최초 보도',e.incident)+textPart('소속사 공식 입장',e.agency_statement)+waveMarkup+(e.status==='resolved'?textPart('후속 보도',e.public_result)+textPart('팬·네티즌 반응',e.fan_reaction):'');
+ return textPart('최초 보도',e.incident)+textPart('소속사 공식 입장',e.agency_statement)+textPart('최초 네티즌 댓글',e.initial_comments)+waveMarkup+(e.status==='resolved'?textPart('후속 보도',e.public_result)+textPart('팬·네티즌 반응',e.fan_reaction):'');
 }
 function worldRow(e){
  const mine=e.mine,admin=me?.role==='ADMIN',canAct=mine||admin;
@@ -1440,7 +1440,7 @@ async function worldCreate(){
  const names=[worldState.members.find(m=>m.id===a)?.name,worldState.members.find(m=>m.id===b)?.name];
  if(!confirm(names.join(' × ')+' 열애설을 선택한 설정으로 공개할까요? 캐입은 두 당사자만 제출합니다.'))return;
  worldBusy=true;worldPairOptions();const owner=me.id;
- try{await worldWrite('create',{p_a:a,p_b:b,p_body:body,p_headline:headline||null,p_agency:agency,p_boom:$('#eventBoom').checked,p_auto_popup:$('#eventAutoPopup').checked});if(me?.id!==owner)return;const msg=$('#eventAdminStatus');if(msg)msg.textContent='사건이 공개되었습니다. 당사자 지문을 기다리는 중입니다.';await worldRefresh(true);}
+ try{const status=$('#eventAdminStatus');if(status)status.textContent='최초 댓글 생성 중… 아직 사건은 공개되지 않았습니다.';const {data,error}=await sb.functions.invoke('idol-ai',{body:{mode:'event_initial',event_input:{p_a:a,p_b:b,p_body:body,p_headline:headline||null,p_agency:agency,p_boom:$('#eventBoom').checked,p_auto_popup:$('#eventAutoPopup').checked}}});if(error){let msg=error.message;try{msg=(await error.context.json()).error||msg}catch{}throw Error(msg);}if(data?.error)throw Error(data.error);if(me?.id!==owner)return;const msg=$('#eventAdminStatus');if(msg)msg.textContent='사건이 공개되었습니다. 당사자 지문을 기다리는 중입니다.';await worldRefresh(true);}
  catch(e){const msg=$('#eventAdminStatus');if(msg)msg.textContent=e.message;else alert(e.message);}
  finally{if(me?.id===owner){worldBusy=false;worldPairOptions();}}
 }

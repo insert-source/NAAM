@@ -1336,6 +1336,7 @@ document.addEventListener('online',()=>{if(me&&!document.hidden)retryCurrentPage
 
 // ── 운영 이벤트 / 공연 결과 알림 ──
 let worldOwner=null,worldState={events:[],members:[]},worldFetch=null,worldQueued=false,worldLastRead=0,worldLoadError='';
+let newsReplySnooze=new Map(),newsReplySent=new Set();
 let worldDismissed=new Set(),worldAutoTried=new Set(),worldRunning=new Set(),worldErrors=new Map(),worldDrafts=new Map(),worldBusy=false;
 let concertPopupRows=[],concertPopupFetch=null,concertPopupLast=0,concertPopupSeen=new Set();
 function worldCloseDialog(d){if(d?.isConnected){if(d.open)d.close();d.remove();}}
@@ -1343,7 +1344,7 @@ function clearWorldNotices(){
  recordListStates.clear();
  worldCloseDialog($('#worldEventPopup'));worldCloseDialog($('#concertResultPopup'));
  worldOwner=null;worldState={events:[],members:[]};worldFetch=null;worldQueued=false;worldLastRead=0;worldLoadError='';
- worldDismissed=new Set();worldAutoTried=new Set();worldRunning=new Set();worldErrors=new Map();worldDrafts=new Map();worldBusy=false;
+ newsReplySnooze.clear();newsReplySent.clear();worldDismissed=new Set();worldAutoTried=new Set();worldRunning=new Set();worldErrors=new Map();worldDrafts=new Map();worldBusy=false;
  concertPopupRows=[];concertPopupFetch=null;concertPopupLast=0;concertPopupSeen=new Set();
 }
 function worldEnsure(){if(worldOwner!==me?.id){clearWorldNotices();worldOwner=me?.id||null;}}
@@ -1400,7 +1401,16 @@ function worldArticle(e,full=false){
 }
 function replyStatus(e){if(me?.role!=='ADMIN'||!Array.isArray(e.reply_status))return '';return '<div class="world-effects"><b>캐입 제출 '+e.reply_status.filter(r=>r.submitted).length+'/'+e.reply_status.length+'</b>'+e.reply_status.map(r=>'<p>'+esc(r.name)+' · '+(r.submitted?'🟢 제출 완료':'🟠 미제출')+'</p>'+(r.submitted?'<details><summary>답변 보기</summary><p class="world-copy">'+esc(r.body||'')+'</p></details>':'')).join('')+'</div>';}
 async function newsFollowup(id){if(newsApplying)return;newsApplying=true;try{const call=async input=>{const {data,error}=await sb.functions.invoke('idol-ai',{body:{mode:'news_followup',event_input:input}});if(error){let msg=error.message;try{msg=(await error.context.json()).error||msg}catch{}throw Error(msg);}return data;};const draft=await call({id});const body=prompt('후속 기사 초안 (수정 가능, 취소하면 공개하지 않음)',draft.body);if(!body?.trim())return;if(!confirm('후속 기사를 공개하고 수치 변동을 적용할까요?'))return;await call({id,publish:true,body});await worldRefresh(true);dailyRefresh(false).catch(()=>{});if(page==='fandom')loadShips();}catch(e){alert(e.message);}finally{newsApplying=false;}}
-async function newsReply(id){const e=worldState.events.find(x=>x.id===id);if(!e?.needs_reply||$('#worldEventPopup'))return;const d=document.createElement('dialog');d.id='worldEventPopup';d.className='world-dialog';d.dataset.event=id;d.innerHTML='<div class="world-dialog-head"><b>캐입 답변 요청</b><button class="world-close">나중에</button></div><div class="world-dialog-body"><h2>'+esc(e.headline)+'</h2>'+worldArticle(e)+'<textarea maxlength="5000" rows="6" placeholder="캐입 답변"></textarea><button class="reply-send">제출</button></div>';document.body.append(d);d.showModal();const close=()=>{worldDismissed.add(id+':newsreply');worldCloseDialog(d);};d.querySelector('.world-close').onclick=close;d.addEventListener('cancel',ev=>{ev.preventDefault();close();});d.querySelector('.reply-send').onclick=async ev=>{const b=ev.currentTarget,body=d.querySelector('textarea').value.trim();if(!body)return;b.disabled=true;try{const {error}=await sb.rpc('idol_news_reply',{p_id:id,p_body:body});if(error)throw error;close();await worldRefresh(true);}catch(err){alert(err.message);b.disabled=false;}};}
+async function newsReply(id){
+ const e=worldState.events.find(x=>x.id===id);if(!me||!e?.needs_reply||newsReplySent.has(id)||$('#worldEventPopup')||document.hidden)return;
+ const owner=me.id,d=document.createElement('dialog');d.id='worldEventPopup';d.className='world-dialog';d.dataset.event=id;d.dataset.reply='1';
+ d.innerHTML='<div class="world-dialog-head"><b>캐입 답변 요청 · 미제출</b><button type="button" class="world-close">나중에</button></div><div class="world-dialog-body"><h2>'+esc(e.headline)+'</h2>'+worldArticle(e)+'<p class="muted">제출할 때까지 다시 안내됩니다. 나중에를 누르면 1분 후 또는 화면 이동 시 다시 표시됩니다.</p><textarea maxlength="5000" rows="6" placeholder="캐입 답변"></textarea><button type="button" class="reply-send">제출</button></div>';
+ const input=d.querySelector('textarea');input.value=worldDrafts.get(id)||'';input.oninput=()=>worldDrafts.set(id,input.value);
+ document.body.append(d);d.showModal();inboxPlay();let sending=false;
+ const close=()=>{if(sending)return;newsReplySnooze.set(id,{until:Date.now()+60000,page});worldCloseDialog(d);};
+ d.querySelector('.world-close').onclick=close;d.addEventListener('cancel',ev=>{ev.preventDefault();close();});
+ d.querySelector('.reply-send').onclick=async ev=>{const b=ev.currentTarget,body=input.value.trim();if(!body||sending)return;sending=true;b.disabled=true;try{const {error}=await sb.rpc('idol_news_reply',{p_id:id,p_body:body});if(error)throw error;if(me?.id!==owner)return;newsReplySent.add(id);worldDrafts.delete(id);newsReplySnooze.delete(id);worldCloseDialog(d);await worldRefresh(true);}catch(err){if(me?.id===owner)alert(err.message);}finally{sending=false;b.disabled=false;}};
+}
 async function newsRetro(id,op){if(!confirm(op==='reply'?'관련 멤버 전원에게 캐입 답변을 요청할까요?':'다른 커플링을 랜덤 상승시킬까요?'))return;const {error}=await sb.rpc('idol_news_retro',{p_id:id,p_op:op});if(error)return alert(error.message);await worldRefresh(true);if(page==='fandom')loadShips();}
 function worldRow(e){
  if(e.kind==='news')return '<details class="world-article" data-world-event="'+esc(e.id)+'"><summary><b>'+esc(e.headline)+'</b> · '+esc(e.category)+'</summary>'+worldArticle(e)+replyStatus(e)+(me?.role==='ADMIN'&&!e.request_reply&&e.members?.length?'<button data-id="'+esc(e.id)+'" onclick="newsRetro(this.dataset.id,\'reply\')">캐입 답변 요청</button>':'')+(me?.role==='ADMIN'&&e.category==='열애설'&&!e.boom_effects?'<button data-id="'+esc(e.id)+'" onclick="newsRetro(this.dataset.id,\'boom\')">랜덤 붐업 적용</button>':'')+(me?.role==='ADMIN'&&e.request_reply&&!e.followup&&e.reply_status?.length&&e.reply_status.every(r=>r.submitted)?'<button data-id="'+esc(e.id)+'" onclick="newsFollowup(this.dataset.id)">AI 후속 기사 생성</button>':'')+(e.needs_reply?'<button data-id="'+esc(e.id)+'" onclick="newsReply(this.dataset.id)">캐입 답변 작성</button>':'')+(me?.role==='ADMIN'&&!e.effects&&e.effects_enabled!==false?'<button data-id="'+esc(e.id)+'" onclick="newsApply(this.dataset.id)">수치 변동 적용</button>':'')+'<button data-event="'+esc(e.id)+'" onclick="worldOpenById(this.dataset.event)">기사 보기</button></details>';
@@ -1443,7 +1453,7 @@ async function worldRefresh(force=false){
   if(data.events.some(e=>e.status==='resolved'&&old.has(e.id)&&old.get(e.id)!=='resolved')){
    dailyRefresh(false).catch(()=>{});if(page==='fandom'){loadShips();loadFandom();}if(page==='more')loadCharacterDirectory();if(page==='home')loadGroupFame(group(),owner);
   }
-  const current=$('#worldEventPopup');if(current){const e=data.events.find(x=>x.id===current.dataset.event);if(!e||e.status==='cancelled')worldCloseDialog(current);}
+  const current=$('#worldEventPopup');if(current){const e=data.events.find(x=>x.id===current.dataset.event);if(!e||e.status==='cancelled'||(current.dataset.reply==='1'&&!e.needs_reply))worldCloseDialog(current);}
   worldMaybePopup();worldPaint();
   for(const e of data.events)if(e.mine&&e.status==='ready'&&!worldAutoTried.has(e.id)&&!worldRunning.has(e.id)){worldAutoTried.add(e.id);worldResolve(e.id).catch(()=>{});break;}
  }catch(error){if(me?.id===owner){worldLoadError=error.message;worldPaint();}}})();
@@ -1569,7 +1579,7 @@ function worldPublicMark(e,phase){const k=worldPublicKey(e,phase);worldDismissed
 function worldMaybePopup(){
  if(!me||document.hidden||$('#worldEventPopup'))return;
  const rows=worldState.events.filter(x=>x.status!=='cancelled');
- const requested=rows.find(x=>x.needs_reply&&!worldDismissed.has(x.id+':newsreply'));if(requested){newsReply(requested.id);return;}
+ const requested=rows.find(x=>{const wait=newsReplySnooze.get(x.id);return x.needs_reply&&!newsReplySent.has(x.id)&&(!wait||Date.now()>=wait.until||wait.page!==page);});if(requested){newsReply(requested.id);return;}
  const e=rows.find(x=>x.mine&&x.status==='pending'&&!x.my_submitted&&!worldDismissed.has(x.id+':pending'))
   ||rows.find(x=>x.mine&&x.status==='resolved'&&!x.my_seen&&!worldDismissed.has(x.id+':resolved'));
  if(e){worldOpen(e,false);return;}

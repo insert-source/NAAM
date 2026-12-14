@@ -126,9 +126,8 @@ async function idolFlush(){
  if(kinds.has('stage')){refreshStageNames(true);inboxRequest(0);if(page==='fandom'){loadShips();loadFandom();}if(page==='career')loadCareer();if(page==='more')loadCharacterDirectory();if(page==='admin'){loadAdmin();loadAdminConsole();}}
  if(page==='home'){
   if((kinds.has('group')||kinds.has('stage'))&&Date.now()-lastGroupRead>12000)loadGroups();
-  if(kinds.has('album')&&Date.now()-lastAlbumRead>60000)loadAlbums();
  }
- if(page!=='home'&&kinds.has('album')&&Date.now()-albumLastReceipt>30000)checkAlbumSales().catch(()=>{});
+ if(kinds.has('album'))scheduleAlbumSignalCheck();
  if(page==='boble'&&(kinds.has('boble')||kinds.has('ai')||kinds.has('stage')))loadBoble();
  if(kinds.has('ai'))refreshAI();
 }
@@ -457,39 +456,61 @@ let albumBusy=false,albumPending=null;
 // Reactions are independent of the three-hour sales settlement.
 const ALBUM_SALE_MS=3*60*60*1000;
 let albumNoticeBusy=false,albumReactionBusy=false,albumCheckBusy=false;
-let albumStatusOwner=null,albumNextDeadline=Infinity,albumLastReceipt=0,albumNeedsNotice=false;
-const confirmedAlbumSales=new Set();
+let albumStatusOwner=null,albumNextDeadline=Infinity,albumLastReceipt=0,albumNeedsNotice=false,albumNeedsReaction=false,albumSignalTimer=null;
+const confirmedAlbumSales=new Set(),confirmedAlbumReactions=new Set(),deferredAlbumReactions=new Set();
+function albumReactionSeen(a,owner){return confirmedAlbumReactions.has(owner+':'+a.id)||(Array.isArray(a.reaction_seen_by)&&a.reaction_seen_by.includes(owner));}
+function albumModalBlocked(){return !!($('#albumNotice')||$('#albumReaction')||$('#meetingPopup')||$('#foundingVotePopup')||$('#supportLetterModal')||$('dialog[open]'));}
 function albumTime(mins){return (mins>=60?Math.floor(mins/60)+'시간 ':'')+(mins%60)+'분';}
 function albumFinished(a){return !!a.released_at&&Date.now()>=Date.parse(a.released_at)+ALBUM_SALE_MS;}
 function albumSettled(a){return albumFinished(a)&&Number(a.sales)>=Number(a.target_sales??a.sales);}
 async function albumAI(mode,id){try{const {data}=await sb.functions.invoke('idol-ai',{body:{mode,id}});return data?.body||''}catch{return ''}}
-async function albumReaction(a){
- if(!a.released_at||albumReactionBusy||$('#albumReaction')||$('#albumNotice'))return;
- const owner=me?.id;if(!owner)return;albumReactionBusy=true;
+async function albumReaction(a,automatic=false){
+ if(!a.released_at||albumReactionBusy||albumModalBlocked()||document.hidden)return;
+ const owner=me?.id;if(!owner)return;
+ const key=owner+':'+a.id;
+ if(automatic&&(albumReactionSeen(a,owner)||deferredAlbumReactions.has(key)))return;
  const d=document.createElement('dialog');d.id='albumReaction';d.style.cssText='max-width:440px;width:90%;max-height:85vh;overflow:auto;background:#fff8ee;border:2px solid #453b3b;padding:18px';
- d.innerHTML=`<h2>${esc(a.title)} · 앨범 반응</h2><p class="album-reaction-body" style="white-space:pre-wrap">AI 팬 반응을 불러오는 중...</p><div class="row"><button class="album-retry" hidden>다시 시도</button><button class="album-close">닫기</button></div>`;
- document.body.append(d);d.showModal();
- const close=()=>{d.close();d.remove();if(me?.id===owner)checkAlbumSales();};
- d.querySelector('.album-close').onclick=close;d.addEventListener('cancel',e=>{e.preventDefault();close()});
+ d.innerHTML=`<h2>${esc(a.title)} · 앨범 반응</h2><p class="album-reaction-body" style="white-space:pre-wrap">AI 팬 반응을 불러오는 중...</p><div class="row"><button type="button" class="album-retry" hidden>다시 시도</button><button type="button" class="album-close">나중에</button></div><p role="status" class="muted"></p>`;
+ document.body.append(d);d.showModal();if(automatic)inboxPlay();
+ let loaded=false,confirming=false;
+ const closeButton=d.querySelector('.album-close'),status=d.querySelector('[role=status]');
+ const remove=()=>{if(d.isConnected){d.close();d.remove();}if(me?.id===owner)checkAlbumSales().catch(()=>{});};
+ async function close(){
+  if(confirming||!d.isConnected||me?.id!==owner)return;
+  // A failure or an unfinished load never marks this member as having read it.
+  if(!loaded){deferredAlbumReactions.add(key);remove();return;}
+  confirming=true;closeButton.disabled=true;
+  try{
+   if(!albumReactionSeen(a,owner)){
+    const {error}=await sb.rpc('idol_album_reaction_seen',{p_id:a.id});if(error)throw error;
+   }
+   confirmedAlbumReactions.add(key);deferredAlbumReactions.delete(key);remove();
+  }catch(e){if(d.isConnected){status.textContent=e.message||'확인 저장 실패. 다시 확인해 주세요.';closeButton.disabled=false;}}
+  finally{confirming=false;}
+ }
+ closeButton.onclick=close;d.addEventListener('cancel',e=>{e.preventDefault();close()});
  const generate=async()=>{
+  if(albumReactionBusy||!d.isConnected||me?.id!==owner)return;
+  albumReactionBusy=true;loaded=false;closeButton.textContent='나중에';status.textContent='';
   const body=d.querySelector('.album-reaction-body'),retry=d.querySelector('.album-retry');retry.hidden=true;body.textContent='AI 팬 반응을 불러오는 중...';
   try{
    const {data,error}=await sb.functions.invoke('idol-ai',{body:{mode:'album',id:a.id}});
    if(error){let msg=error.message;try{msg=(await error.context.json()).error||msg}catch{}throw Error(msg);}
    if(!data?.body)throw Error(data?.error||'반응을 불러오지 못했습니다.');
-   if(d.isConnected&&me?.id===owner)body.textContent=data.body;
-   if(me?.id===owner)loadChat(true);
+   if(d.isConnected&&me?.id===owner){body.textContent=data.body;loaded=true;closeButton.textContent='확인';}
+   if(me?.id===owner)loadChat(true).catch(()=>{});
   }catch(e){if(d.isConnected&&me?.id===owner){body.textContent=e.message||'AI 반응을 불러오지 못했습니다.';retry.hidden=false;}}
+  finally{albumReactionBusy=false;}
  };
  d.querySelector('.album-retry').onclick=generate;
- try{await generate();}finally{albumReactionBusy=false;}
+ await generate();
 }
 function showAlbumSettlement(a){
- if(!albumSettled(a)||a.seen||!me||document.hidden||albumNoticeBusy||$('#albumNotice')||$('#albumReaction')||$('#meetingPopup')||$('#foundingVotePopup')||$('#supportLetterModal'))return;
+ if(!albumSettled(a)||a.seen||!me||document.hidden||albumNoticeBusy||albumModalBlocked())return;
  const owner=me.id,d=document.createElement('dialog');d.id='albumNotice';
  d.style.cssText='max-width:420px;width:90%;background:#fff8ee;border:2px solid #453b3b;padding:18px';
  d.innerHTML=`<h2>앨범 판매 집계 완료</h2><p><b>${esc(a.title)}</b> · ${esc(a.grade||'기존 앨범')}</p><p class="muted">3시간 판매 종료 · 최종 판매량</p><p style="font-size:28px;font-weight:bold;color:#6046a2">${Number(a.sales).toLocaleString('ko-KR')}장</p><button type="button">확인</button><p role="status" class="muted"></p>`;
- document.body.append(d);d.addEventListener('cancel',e=>e.preventDefault());d.showModal();
+ document.body.append(d);d.addEventListener('cancel',e=>e.preventDefault());d.showModal();inboxPlay();
  const btn=d.querySelector('button');btn.onclick=async()=>{
   if(albumNoticeBusy)return;albumNoticeBusy=true;btn.disabled=true;
   try{const {error}=await sb.rpc('idol_album_command',{p_op:'seen',p_id:a.id});if(error)throw error;
@@ -505,7 +526,10 @@ function receiveAlbumStatus(albums,owner){
  const ready=unconfirmed.filter(albumSettled).sort((a,b)=>Date.parse(a.released_at)-Date.parse(b.released_at));
  albumNeedsNotice=ready.length>0;
  albumNextDeadline=Math.min(Infinity,...unconfirmed.filter(a=>!albumSettled(a)).map(a=>Date.parse(a.released_at)+ALBUM_SALE_MS));
- if(ready.length)showAlbumSettlement(ready[0]);
+ const unseen=albums.filter(a=>a.released_at&&Array.isArray(a.reaction_seen_by)&&!albumReactionSeen(a,owner)&&!deferredAlbumReactions.has(owner+':'+a.id)).sort((a,b)=>Date.parse(b.released_at)-Date.parse(a.released_at));
+ albumNeedsReaction=unseen.length>0;
+ if(ready.length){showAlbumSettlement(ready[0]);}
+ else if(unseen.length&&!albumModalBlocked()&&!albumReactionBusy&&!document.hidden){albumReaction(unseen[0],true).catch(()=>{});}
 }
 async function checkAlbumSales(){
  if(!me||document.hidden||albumCheckBusy)return;
@@ -514,18 +538,23 @@ async function checkAlbumSales(){
  try{const {data,error}=await readRPC('idol_album_state');if(!error&&Array.isArray(data?.albums))receiveAlbumStatus(data.albums,owner);}
  finally{albumCheckBusy=false;}
 }
+function scheduleAlbumSignalCheck(){
+ if(!me||document.hidden||albumSignalTimer)return;
+ const owner=me.id,wait=Math.max(0,10000-(Date.now()-albumLastReceipt));
+ albumSignalTimer=setTimeout(()=>{albumSignalTimer=null;if(me?.id===owner&&!document.hidden)checkAlbumSales().catch(()=>{});},wait);
+}
 function albumSalesTick(){
  if(!me||document.hidden)return;
  const now=Date.now(),elapsed=now-albumLastReceipt;
- if(albumStatusOwner!==me.id||elapsed>=300000||((albumNextDeadline<=now||(albumNeedsNotice&&!$('#albumNotice')&&!$('#albumReaction')))&&elapsed>=15000)){
+ if(albumStatusOwner!==me.id||elapsed>=300000||((albumNextDeadline<=now||((albumNeedsNotice||albumNeedsReaction)&&!albumModalBlocked()&&!albumReactionBusy))&&elapsed>=15000)){
   checkAlbumSales().catch(()=>{});
  }
 }
 function clearAlbumDialogs(){
  for(const id of ['albumNotice','albumReaction']){const d=document.getElementById(id);if(d){if(d.open)d.close();d.remove();}}
- albumStatusOwner=null;albumNextDeadline=Infinity;albumLastReceipt=0;albumNeedsNotice=false;confirmedAlbumSales.clear();
+ albumStatusOwner=null;albumNextDeadline=Infinity;albumLastReceipt=0;albumNeedsNotice=false;albumNeedsReaction=false;confirmedAlbumSales.clear();confirmedAlbumReactions.clear();deferredAlbumReactions.clear();if(albumSignalTimer){clearTimeout(albumSignalTimer);albumSignalTimer=null;}
 }
-async function loadAlbums(){const owner=me?.id,el=$('#albumzone'),chart=$('#homeAlbumChart');if(!owner||(!el&&!chart))return;lastAlbumRead=Date.now();const modeJob=refreshTestMode();const {data,error}=await readRPC('idol_album_state');await Promise.race([modeJob,new Promise(resolve=>setTimeout(resolve,750))]);if(me?.id!==owner||$('#albumzone')!==el||$('#homeAlbumChart')!==chart)return;if(error){if(el)panelRetry(el,error,loadAlbums);if(chart)panelRetry(chart,error,loadAlbums);return;}if(!data||!Array.isArray(data.albums)){panelRetry(el,'잘못된 앨범 응답',loadAlbums);return;}if(page==='home'){showVotePopup(groupData);document.querySelectorAll('.meeting-tile').forEach((node,i)=>{const g=group();const v=groupData.votes.filter(v=>v.gid===g?.id&&visibleMeeting(v))[i];if(v){const d=voteDisplay(v);node.querySelector('b').textContent=d.type+' · '+d.title;node.querySelector('p').textContent=d.body;}});}if($('#homeAlbumChart'))$('#homeAlbumChart').innerHTML=albumChartRows(data.chart);if(el)stablePanel(el,`<h3>앨범 제작 및 기록</h3><p class="note">작품 등급은 실력·제작 경험, 판매량은 인지도·팬덤·화제성에도 영향을 받습니다.</p>${groupData.votes.filter(v=>v.type==='앨범 제작'&&v.status==='가결'&&!data.albums.some(a=>a.plan_vote===v.id)).map(v=>`<p>${esc(v.title)} <button onclick="albumCommand('start','${v.id}')">제작 시작 · 20,000원</button></p>`).join('')}${data.albums.map(a=>{const mins=testMode?0:Math.max(0,Math.ceil((Date.parse(a.started_at)+10800000-Date.now())/60000));return `<div class="post"><b>${esc(a.title)}</b><p>${esc(groupData.votes.find(v=>v.id===a.plan_vote)?.input||'')}</p>${a.released_at?`<p>${esc(a.grade||'기존 앨범')} · ${a.sales}장 · ${albumSettled(a)?'판매 종료':albumFinished(a)?'집계 확인 중':albumTime(Math.max(0,Math.ceil((Date.parse(a.released_at)+ALBUM_SALE_MS-Date.now())/60000)))+' 남음'}</p><button onclick="albumReaction(${esc(JSON.stringify({id:a.id,title:a.title,grade:a.grade,released_at:a.released_at}))})">반응 보기</button>`:mins?`<p>제작 중 · ${albumTime(mins)} 남음</p>`:`<button onclick="albumCommand('release','${a.id}')">발매</button>`}</div>`}).join('')}`,[]);receiveAlbumStatus(data.albums,owner)}
+async function loadAlbums(){const owner=me?.id,el=$('#albumzone'),chart=$('#homeAlbumChart');if(!owner||(!el&&!chart))return;lastAlbumRead=Date.now();const modeJob=refreshTestMode();const {data,error}=await readRPC('idol_album_state');await Promise.race([modeJob,new Promise(resolve=>setTimeout(resolve,750))]);if(me?.id!==owner||$('#albumzone')!==el||$('#homeAlbumChart')!==chart)return;if(error){if(el)panelRetry(el,error,loadAlbums);if(chart)panelRetry(chart,error,loadAlbums);return;}if(!data||!Array.isArray(data.albums)){panelRetry(el,'잘못된 앨범 응답',loadAlbums);return;}if(page==='home'){showVotePopup(groupData);document.querySelectorAll('.meeting-tile').forEach((node,i)=>{const g=group();const v=groupData.votes.filter(v=>v.gid===g?.id&&visibleMeeting(v))[i];if(v){const d=voteDisplay(v);node.querySelector('b').textContent=d.type+' · '+d.title;node.querySelector('p').textContent=d.body;}});}if($('#homeAlbumChart'))$('#homeAlbumChart').innerHTML=albumChartRows(data.chart);if(el)stablePanel(el,`<h3>앨범 제작 및 기록</h3><p class="note">작품 등급은 실력·제작 경험, 판매량은 인지도·팬덤·화제성에도 영향을 받습니다.</p>${groupData.votes.filter(v=>v.type==='앨범 제작'&&v.status==='가결'&&!data.albums.some(a=>a.plan_vote===v.id)).map(v=>`<p>${esc(v.title)} <button onclick="albumCommand('start','${v.id}')">제작 시작 · 20,000원</button></p>`).join('')}${data.albums.map(a=>{const mins=testMode?0:Math.max(0,Math.ceil((Date.parse(a.started_at)+10800000-Date.now())/60000));return `<div class="post"><b>${esc(a.title)}</b><p>${esc(groupData.votes.find(v=>v.id===a.plan_vote)?.input||'')}</p>${a.released_at?`<p>${esc(a.grade||'기존 앨범')} · ${a.sales}장 · ${albumSettled(a)?'판매 종료':albumFinished(a)?'집계 확인 중':albumTime(Math.max(0,Math.ceil((Date.parse(a.released_at)+ALBUM_SALE_MS-Date.now())/60000)))+' 남음'}</p><button onclick="albumReaction(${esc(JSON.stringify({id:a.id,title:a.title,grade:a.grade,released_at:a.released_at,reaction_seen_by:albumReactionSeen(a,owner)?[owner]:[]}))})">반응 보기</button>`:mins?`<p>제작 중 · ${albumTime(mins)} 남음</p>`:`<button onclick="albumCommand('release','${a.id}')">발매</button>`}</div>`}).join('')}`,[]);receiveAlbumStatus(data.albums,owner)}
 setInterval(albumSalesTick,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)checkAlbumSales().catch(()=>{});});
 function albumForm(k,id){$('#albumform').innerHTML=`<textarea id="albumrp" maxlength="1000" placeholder="제작 활동 캐입"></textarea><button onclick="albumCommand('${k}','${id}')">D100 판정 · AP 5</button>`}
 async function albumCommand(op,id){if(albumBusy)return;const rp=$('#albumrp')?.value.trim()||null;const sig=JSON.stringify([op,id,rp]);if(albumPending?.sig!==sig)albumPending={sig,id:crypto.randomUUID()};albumBusy=true;try{const {error}=await sb.rpc('idol_album_command',{p_op:op,p_id:id,p_rp:rp,p_request:albumPending.id});if(error)throw error;albumPending=null;const {data:s,error:e}=await readRPC('idol_get_stats');if(e)throw e;Object.assign(me,{ap:s.ap,hp:s.hp,stress:s.stress,cash:Number(s.cash),fans:s.fans,popularity:s.popularity??0,buzz:s.buzz??0,careerActions:s.career_actions??0,stats:s.skills,items:s.items});go('home');await loadGroups();await loadAlbums()}catch(e){alert(e.message)}finally{albumBusy=false}}

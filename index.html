@@ -190,9 +190,9 @@ function createGroup(){const name=$('#groupname').value.trim();if(name)groupComm
 function proposal(type){$('#proposal').innerHTML=`<div class="card"><h3>${type} 제안</h3><div>${type==='단체 활동'?`<label>그룹 활동<select id="ptitle"><option>행사</option><option>Y카운트다운</option><option>팬싸인회</option></select></label>`:`<input id="ptitle" placeholder="${type==='그룹명 변경'?'새 그룹명':'활동 / 앨범 / 공연 이름'}">`}</div>${type==='앨범 제작'?`<label>주제<input id="albumtheme" maxlength="100"></label><label>콘셉트<select id="albumconcept">${['COOL','CUTE','PRETTY','SEXY'].map(x=>`<option>${x}</option>`).join('')}</select></label>`:type==='수익 정산'?'<p>공동 자금 전액을 승인된 멤버에게 균등 분배합니다.</p>':''}<label>캐입 및 기획안<textarea id="pinput"></textarea></label><button onclick="submitProposal('${type}')">안건 발의</button></div>`}function submitProposal(type){const title=$('#ptitle').value.trim();let body=$('#pinput').value.trim();if(type==='앨범 제작'){const theme=$('#albumtheme').value.trim();if(!theme)return alert('주제를 입력하세요.');body='주제: '+theme+' / 콘셉트: '+$('#albumconcept').value+' / '+body;}if(type==='수익 정산')body=body||'공동 자금 균등 분배';if(!title||!body)return alert('내용을 입력하세요.');groupCommand({p_op:'propose',p_kind:type,p_title:title,p_body:body})}function vote(id,yes){groupCommand({p_op:'vote',p_id:id,p_yes:yes})}function buy(){alert("상점 DB 연결 후 이용 가능합니다.")}function previewBuy(){if(me.cash<1000)return alert('자금 부족');me.cash-=1000;me.items.push('에너지 드링크');save();go('more')}function useItem(){alert("아이템 DB 연결 후 이용 가능합니다.")}function previewUseItem(){let i=me.items.indexOf('에너지 드링크');if(i<0)return alert('아이템 없음');me.items.splice(i,1);me.ap=Math.min(100,me.ap+20);save();go('more')}
 async function loadFeed(){return inboxRefresh();}
 let chatChannel='rp',chatBusy=false,chatLoading=false,chatDrafts={rp:'',ooc:''},chatOwner=null;
-let mobileChatPane="talk";function setMobileChatPane(p){inboxCapture();mobileChatPane=p;const box=document.querySelector(".split-chat");if(box)box.dataset.mobilePane=p;document.querySelectorAll(".mobile-chat-tabs button").forEach(b=>{b.classList.toggle("selected",b.dataset.pane===p);b.setAttribute("aria-pressed",String(b.dataset.pane===p))});inboxRequest(0);}
+let mobileChatPane="talk";function setMobileChatPane(p){inboxCapture();mobileChatPane=p;const box=document.querySelector(".split-chat");if(box)box.dataset.mobilePane=p;document.querySelectorAll(".mobile-chat-tabs button").forEach(b=>{b.classList.toggle("selected",b.dataset.pane===p);b.setAttribute("aria-pressed",String(b.dataset.pane===p))});inboxReveal(p==="feed"?"feed":"rp");inboxRefresh();}
 function chatPanel(){if(chatOwner!==me.id){chatOwner=me.id;chatDrafts={rp:'',ooc:''};chatChannel='rp'}return `<div class="card"><h3>대화방</h3><div class="chat-tabs"><button class="${chatChannel==='rp'?'selected':''}" onclick="switchChat('rp')">캐입 · IC${inboxBadge('rp')}</button><button class="${chatChannel==='ooc'?'selected':''}" onclick="switchChat('ooc')">오너 · OOC${inboxBadge('ooc')}</button></div>${chatChannel==='rp'?`<div class="mobile-chat-tabs" aria-label="캐입 화면 선택"><button data-pane="feed" aria-pressed="${mobileChatPane==='feed'}" class="${mobileChatPane==='feed'?'selected':''}" onclick="setMobileChatPane('feed')">활동 피드${inboxBadge('feed')}</button><button data-pane="talk" aria-pressed="${mobileChatPane==='talk'}" class="${mobileChatPane==='talk'?'selected':''}" onclick="setMobileChatPane('talk')">대화${inboxBadge('rp')}</button></div>`:''}<div class="split-chat" data-mobile-pane="${chatChannel==='rp'?mobileChatPane:'talk'}" data-channel="${chatChannel}">${chatChannel==='rp'?'<section class="mobile-feed-pane"><h4>활동 피드 <span class="inbox-badge" data-unread="feed" hidden></span></h4><div id="homefeed" class="chat-log">불러오는 중...</div></section>':''}<section class="mobile-talk-pane"><h4>대화</h4><div id="chatlog" class="chat-log" aria-label="대화">불러오는 중...</div></section></div>${chatChannel==='rp'?'<div id="placezone" class="chat-city">장소 불러오는 중...</div>':''}<div class="chat-compose"><textarea id="chatinput" maxlength="2000" placeholder="${chatChannel==='rp'?'캐릭터의 대사나 행동':'오너 대화'}" oninput="chatDrafts[chatChannel]=this.value" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){event.preventDefault();sendChat()}">${esc(chatDrafts[chatChannel])}</textarea><button id="chatsend" onclick="sendChat()">전송</button></div><div id="chatstatus" class="muted chat-status">전체 참여자 · Ctrl+Enter 전송</div></div>`}
-function switchChat(c){if(chatBusy||c===chatChannel)return;inboxCapture();chatChannel=c;const old=$('#chatlog').closest('.card');old.outerHTML=chatPanel();inboxBadges();loadChat(true);loadPlaces()}
+function switchChat(c){if(chatBusy||c===chatChannel)return;inboxCapture();chatChannel=c;const old=$('#chatlog').closest('.card');old.outerHTML=chatPanel();inboxBadges();inboxReveal(c);if(c==='rp')inboxReveal('feed');inboxRefresh();loadPlaces()}
 async function loadChat(){await refreshStageNames();return inboxRefresh();}
 async function sendChat(){const input=$('#chatinput'),btn=$('#chatsend'),c=chatChannel,owner=me?.id,body=input?.value.trim();if(!body||chatBusy||!owner)return;chatBusy=true;btn.disabled=true;try{const {error}=await sb.rpc('idol_chat_send',{p_channel:c,p_body:body});if(error)throw error;if(me?.id===owner){if(chatDrafts[c].trim()===body)chatDrafts[c]='';if($('#chatinput')===input&&input.value.trim()===body)input.value='';await loadChat(true)}}catch(e){alert(e.message)}finally{chatBusy=false;btn.disabled=false}}
 
@@ -300,9 +300,9 @@ function inboxToggleSound(){inboxEnsure();inboxSound=!inboxSound;inboxUnlock();i
 document.addEventListener('pointerdown',inboxUnlock,{passive:true});document.addEventListener('keydown',inboxUnlock);
 function inboxElement(k){if(k==='feed')return $('#homefeed')||$('#publicfeed');return page==='home'&&chatChannel===k?$('#chatlog'):null}
 function inboxVisible(el){if(!el?.isConnected||document.hidden||!el.getClientRects().length||el.clientHeight===0)return false;const r=el.getBoundingClientRect();return r.bottom>0&&r.top<window.innerHeight}
-function inboxActive(){return inboxStreams.filter(k=>{const e=inboxElement(k);return e&&e.getClientRects().length})}
-function inboxAnchor(el){if(!el?.dataset.inboxReady)return null;const r=el.getBoundingClientRect();for(const node of el.querySelectorAll('[data-inbox-seq]')){const q=node.getBoundingClientRect();if(q.bottom>r.top+2)return {seq:Number(node.dataset.inboxSeq),offset:q.top-r.top};}return null}
-function inboxRestore(el,pos){if(!pos)return false;const n=el.querySelector('[data-inbox-seq="'+Number(pos.seq)+'"]');if(!n)return false;el.scrollTop+=n.getBoundingClientRect().top-el.getBoundingClientRect().top-Number(pos.offset||0);return true}
+function inboxActive(){return inboxStreams.filter(k=>!!inboxElement(k))}
+function inboxAnchor(el){if(!el?.dataset.inboxReady||!el.getClientRects().length||el.clientHeight===0)return null;const r=el.getBoundingClientRect();for(const node of el.querySelectorAll('[data-inbox-seq]')){const q=node.getBoundingClientRect();if(q.bottom>r.top+2)return {seq:Number(node.dataset.inboxSeq),offset:q.top-r.top};}return null}
+function inboxRestore(el,pos){if(!pos||!el.getClientRects().length||!el.clientHeight)return false;const n=el.querySelector('[data-inbox-seq="'+Number(pos.seq)+'"]');if(!n)return false;el.scrollTop+=n.getBoundingClientRect().top-el.getBoundingClientRect().top-Number(pos.offset||0);return true}
 function inboxObserve(k){
  const el=inboxElement(k),s=inboxState[k];if(!s||!inboxVisible(el)||!el.dataset.inboxReady||Date.now()<s.skipReadUntil||$('#foundingVotePopup')||$('#meetingPopup')||$('#albumNotice'))return;
  const r=el.getBoundingClientRect(),top=Math.max(r.top,0),bottom=Math.min(r.bottom,innerHeight);
@@ -323,53 +323,114 @@ function inboxMarkup(m){
  if(m.kind==='reaction'||m.kind==='fic')return '<article class="chat-event feed-bubble"><b>✦ '+esc(m.kind==='fic'?'팬 창작':m.label+' · '+m.title)+'</b> <small>'+stamp+'</small><p style="white-space:pre-wrap">'+esc(m.body)+'</p></article>';
  return '<article id="feed-'+esc(m.id)+'" class="chat-event chat-msg feed-bubble"><div class="event-label">✦ '+esc(m.action==='item'?'장소 조사':actions.find(a=>a[1]===m.action)?.[0]||labelKo(m.action))+'</div><b>'+esc(displayName(m.character_name))+'</b> <small>'+stamp+'</small><p>'+esc(m.rp||'')+'</p><div class="event-result" style="white-space:pre-wrap">'+esc(m.result||'')+' · D100 '+esc(m.roll??'—')+'<br>'+esc(labelKo(m.delta||''))+'</div>'+(m.ai&&['cash','ship'].includes(m.action)?'<div class="ai-output">'+esc(m.ai)+'</div>':'')+'</article>';
 }
+function inboxRestoreInitial(k,el){
+ const s=inboxState[k];if(!s||!el?.dataset.inboxReady||!el.getClientRects().length||!el.clientHeight)return;
+ if(!el._inboxNeedsRestore)return;
+ el._inboxNeedsRestore=false;
+ const mark=el.querySelector('.inbox-divider');
+ if(!inboxRestore(el,s.pos)){if(mark)el.scrollTop+=mark.getBoundingClientRect().top-el.getBoundingClientRect().top-25;else if(s.cursor>=s.latest)el.scrollTop=el.scrollHeight;}
+ s.skipReadUntil=Date.now()+180;setTimeout(()=>{if(inboxElement(k)===el)inboxObserve(k);},250);
+}
+function inboxReveal(k){
+ const el=inboxElement(k),s=inboxState[k];if(!el||!s)return;
+ if(!el.dataset.inboxReady&&s.cached)inboxRender(k,s.cached,el);
+ requestAnimationFrame(()=>{if(inboxElement(k)===el)inboxRestoreInitial(k,el);});
+}
 function inboxRender(k,data,el){
- const s=inboxState[k],fresh=!el.dataset.inboxReady,existing=inboxAnchor(el),pos=existing||s.pos;
- if(fresh){s.divider=s.cursor||0;el.dataset.inboxReady='1';el.dataset.inboxStream=k;el.addEventListener('scroll',inboxOnScroll,{passive:true});}
- const rows=data.rows||[];s.rows=rows;s.older=data.older;s.more=data.more;s.start=rows[0]?.seq??null;
- const tpl=document.createElement('template');
- let html=(data.older?'<button class="inbox-page" onclick="inboxOlder(\''+k+'\')">이전 기록 더 보기</button>':'');
+ const s=inboxState[k],fresh=!el.dataset.inboxReady,visible=el.getClientRects().length&&el.clientHeight>0;
+ const existing=visible?inboxAnchor(el):null;
+ let rows=Array.isArray(data.rows)?data.rows:typeof data.rows==='string'?JSON.parse(data.rows):[];
+ rows=rows.filter(m=>m&&Number.isFinite(Number(m.seq))).map(m=>({...m,seq:Number(m.seq)}));
+ if(fresh)s.divider=s.cursor||0;
+ s.latest=Number(data.latest)||0;s.rows=rows;s.older=data.older;s.more=data.more;s.start=rows[0]?.seq??null;
+ s.cached={...data,rows};
+ let html=data.older?'<button class="inbox-page" data-inbox-page="older">이전 기록 더 보기</button>':'';
  let marked=false;
  for(const m of rows){
   if(!marked&&s.divider&&m.seq>s.divider){html+='<div class="inbox-divider">여기까지 읽었습니다</div>';marked=true;}
   html+='<div class="inbox-entry" data-inbox-seq="'+m.seq+'">'+inboxMarkup(m)+'</div>';
  }
- if(!marked&&s.divider&&rows.length&&rows.at(-1).seq<=s.divider)html+='<div class="inbox-divider">여기까지 읽었습니다</div>';
- if(data.more)html+='<button class="inbox-page" onclick="inboxNext(\''+k+'\')">다음 기록 보기</button>';
+ if(!marked&&s.divider&&rows.length&&rows[rows.length-1].seq<=s.divider)html+='<div class="inbox-divider">여기까지 읽었습니다</div>';
+ if(data.more)html+='<button class="inbox-page" data-inbox-page="next">다음 기록 보기</button>';
  if(!rows.length)html+='<span class="muted">아직 기록이 없습니다.</span>';
- // Retain DOM nodes for unchanged entries, including avatar images. Do not replace the scrolling container.
- if(el._inboxHTML!==html){
-  tpl.innerHTML=html;const old=new Map([...el.querySelectorAll('[data-inbox-seq]')].map(n=>[n.dataset.inboxSeq,n]));
-  for(const n of tpl.content.querySelectorAll('[data-inbox-seq]')){const prev=old.get(n.dataset.inboxSeq);if(prev&&prev.innerHTML===n.innerHTML)n.replaceWith(prev);}
-  el.replaceChildren(tpl.content);el._inboxHTML=html;
-  if(!inboxRestore(el,pos)&&fresh){const mark=el.querySelector('.inbox-divider');if(mark){el.scrollTop+=mark.getBoundingClientRect().top-el.getBoundingClientRect().top-25;}else if(s.cursor>=data.latest)el.scrollTop=el.scrollHeight;}
+ if(el._inboxHTML!==html||fresh){
+  // Keep the original scrolling container and preserve existing visible anchor.
+  const scratch=document.createElement('div');scratch.innerHTML=html;
+  const old=new Map(Array.from(el.querySelectorAll('[data-inbox-seq]')).map(n=>[n.dataset.inboxSeq,n]));
+  for(const n of Array.from(scratch.querySelectorAll('[data-inbox-seq]'))){
+   const prev=old.get(n.dataset.inboxSeq);
+   if(prev&&prev.innerHTML===n.innerHTML)n.parentNode.replaceChild(prev,n);
+  }
+  while(el.firstChild)el.removeChild(el.firstChild);
+  while(scratch.firstChild)el.appendChild(scratch.firstChild);
+  el._inboxHTML=html;
+  for(const b of el.querySelectorAll('[data-inbox-page]'))b.onclick=()=>b.dataset.inboxPage==='older'?inboxOlder(k):inboxNext(k);
+  if(existing)inboxRestore(el,existing);
  }
- if(fresh||existing){s.skipReadUntil=Date.now()+180;setTimeout(()=>{if(inboxElement(k)===el)inboxObserve(k);},220);}
+ if(fresh){el.dataset.inboxReady='1';el.dataset.inboxStream=k;el._inboxNeedsRestore=true;el.addEventListener('scroll',inboxOnScroll,{passive:true});}
+ if(visible){inboxRestoreInitial(k,el);s.skipReadUntil=Date.now()+180;setTimeout(()=>{if(inboxElement(k)===el)inboxObserve(k);},250);}
  const more=$('#feedmore');if(more)more.classList.add('hidden');
 }
+async function inboxLegacy(k,el){
+ const owner=me?.id;if(!owner||el._inboxLegacyBusy)return;el._inboxLegacyBusy=true;
+ try{
+  let rows;
+  if(k==='feed'){
+   const [feed,fic,reaction]=await Promise.all([sb.rpc('idol_get_feed',{p_before:null,p_before_id:null}),sb.rpc('idol_fic_feed'),sb.rpc('idol_public_reactions')]);
+   if(feed.error)throw feed.error;
+   rows=[...(feed.data||[]).map(m=>({...m,kind:'feed'})),...(fic.data||[]).map(m=>({...m,kind:'fic'})),...(reaction.data||[]).map(m=>({...m,kind:'reaction'}))];
+  }else{
+   const {data,error}=await sb.rpc('idol_chat_read',{p_channel:k});if(error)throw error;rows=(data||[]).map(m=>({...m,kind:'chat'}));
+  }
+  if(me?.id!==owner||inboxElement(k)!==el||el.dataset.inboxReady)return;
+  rows.sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
+  el.innerHTML='<p class="muted">기록을 임시로 표시합니다. 읽음 상태 재연결 중입니다.</p><button class="inbox-page" type="button">다시 연결</button>'+rows.map(m=>'<div class="inbox-entry">'+inboxMarkup(m)+'</div>').join('');
+  el.querySelector('button').onclick=()=>inboxRefresh();
+ }catch(e){console.warn('임시 기록 조회 실패:',e);}finally{el._inboxLegacyBusy=false;}
+}
+function inboxError(k,el,error){
+ if(!el||!el.isConnected)return;
+ console.error('메시지 조회:',k,error);
+ const message=String(error?.message||error||'알 수 없는 오류');
+ if(el.dataset.inboxReady&&el.querySelector('[data-inbox-seq]')){if($('#chatstatus'))$('#chatstatus').textContent='메시지 갱신 실패: '+message;return;}
+ delete el.dataset.inboxReady;el._inboxHTML=null;
+ el.innerHTML='<p class="muted">기록을 불러오지 못했습니다. '+esc(message)+'</p><button type="button" class="inbox-page">다시 불러오기</button>';
+ el.querySelector('button').onclick=()=>{el.textContent='불러오는 중...';inboxRefresh();};inboxLegacy(k,el);
+}
+
 function inboxRequest(delay=160){clearTimeout(inboxTimer);inboxTimer=setTimeout(()=>inboxRefresh(),delay)}
 async function inboxRefresh(){
  inboxEnsure();if(!me)return;
  if(inboxFlight){inboxQueued=true;return inboxFlight;}
- const owner=me.id,active=document.hidden?[]:inboxActive(),els=Object.fromEntries(active.map(k=>[k,inboxElement(k)]));
+ const owner=me.id,active=inboxActive(),els=Object.fromEntries(active.map(k=>[k,inboxElement(k)]));
  const cursors=Object.fromEntries(inboxStreams.filter(k=>inboxState[k].cursor!==null).map(k=>[k,inboxState[k].cursor]));
  const windows=Object.fromEntries(active.map(k=>{const s=inboxState[k];return [k,{start:s.start??s.pos?.seq??null,limit:s.limit,...(s.before?{before:s.before}:{}),...(s.target?{target:s.target}:{})}]}));
- const task=(async()=>{try{
-  const {data,error}=await sb.rpc('idol_inbox_snapshot',{p_cursors:cursors,p_windows:windows});if(error)throw error;if(me?.id!==owner)return;
-  let ping=false;
-  for(const k of inboxStreams){const d=data[k],s=inboxState[k];if(!d)continue;
+ const task=(async()=>{let timer;try{
+  const controller=new AbortController();timer=setTimeout(()=>controller.abort(),12000);
+  const req=sb.rpc('idol_inbox_snapshot',{p_cursors:cursors,p_windows:windows});const {data,error}=await (typeof req.abortSignal==='function'?req.abortSignal(controller.signal):req);
+  if(error)throw error;if(me?.id!==owner)return;
+  const result=typeof data==='string'?JSON.parse(data):data;
+  if(!result||typeof result!=='object')throw Error('메시지 조회 응답이 비어 있습니다.');
+  let ping=false,renderFailed=false;
+  for(const k of inboxStreams){
+   const d=result[k],s=inboxState[k];if(!d){if(els[k]){renderFailed=true;inboxError(k,els[k],Error('응답에 '+k+' 기록이 없습니다.'));}continue;}
    if(s.cursor===null)s.cursor=Number(d.cursor)||0;
    if(s.notify!==null&&Number(d.notify)>s.notify)ping=true;
    s.notify=Math.max(s.notify??0,Number(d.notify)||0);
-   const oldUnread=s.unread;s.unread=Math.max(0,Number(d.unread)-s.rows.filter(x=>x.seq>Number(d.cursor)&&x.seq<=s.cursor&&(k==='feed'||!x.mine)).length);
+   const oldUnread=s.unread;s.unread=Math.max(0,Number(d.unread||0)-s.rows.filter(x=>x.seq>Number(d.cursor)&&x.seq<=s.cursor&&(k==='feed'||!x.mine)).length);
    if(!oldUnread&&s.unread>0)s.divider=s.cursor||0;
-   if(els[k]&&inboxElement(k)===els[k]&&els[k].getClientRects().length){if(s.before===windows[k]?.before)s.before=null;if(s.target===windows[k]?.target)s.target=null;inboxRender(k,d,els[k]);}
+   // Do not discard a response just because the user switched a mobile tab.
+   if(els[k]&&inboxElement(k)===els[k]){
+    if(s.before===windows[k]?.before)s.before=null;if(s.target===windows[k]?.target)s.target=null;
+    try{inboxRender(k,d,els[k]);}catch(e){renderFailed=true;inboxError(k,els[k],e);}
+   }else if(els[k]&&inboxElement(k))inboxQueued=true;
   }
   inboxSave();inboxBadges();if(ping)inboxPlay();
-  if($('#chatstatus'))$('#chatstatus').textContent='전체 참여자 · Ctrl+Enter 전송';
- }catch(e){if(me?.id===owner){for(const k of active){const el=inboxElement(k);if(el&&!el.dataset.inboxReady)el.textContent='기록 조회 실패: '+e.message;}if($('#chatstatus'))$('#chatstatus').textContent='대화 조회 실패: '+e.message;}}})();
+  if($('#chatstatus')&&!renderFailed)$('#chatstatus').textContent='전체 참여자 · Ctrl+Enter 전송';
+ }catch(e){if(me?.id===owner){for(const k of active){const el=inboxElement(k);if(el)inboxError(k,el,e);}}}finally{clearTimeout(timer);}})();
  inboxFlight=task;try{await task;}finally{if(inboxFlight===task)inboxFlight=null;if(inboxQueued){inboxQueued=false;inboxRequest(50);}}
 }
+
 async function inboxOlder(k){const s=inboxState[k];if(!s.start)return;s.before=s.start;s.limit=Math.min(500,s.limit+70);await inboxRefresh();}
 async function inboxNext(k){const s=inboxState[k];if(!s.rows.length)return;s.start=s.rows.at(-1).seq;s.limit=140;s.pos={seq:s.start,offset:0};const e=inboxElement(k);if(e){e.removeAttribute('data-inbox-ready');e._inboxHTML=null;}await inboxRefresh();}
 function inboxResetPane(k){const s=inboxState[k];if(!s)return;s.start=null;s.limit=140;}
@@ -405,7 +466,7 @@ async function loadFounding(op='state',value=null,fromPopup=false){
   stablePanel(el,'<h3>그룹 창설 · '+(d.phase==='suggest'?'이름 추천':'투표')+'</h3>'+(d.phase==='suggest'?'<input id="foundName" maxlength="30" placeholder="그룹 이름"><button onclick="loadFounding(\'suggest\',$(\'#foundName\').value)">추천 / 수정</button>':'')+d.candidates.map(c=>'<p>'+esc(c.name)+' · '+c.votes+'표 '+(d.phase==='vote'?(d.my_vote?d.my_vote===c.id?'✓ 투표 완료':'':'<button data-candidate="'+esc(c.id)+'" onclick="loadFounding(\'vote\',this.dataset.candidate)">투표</button>'):'')+'</p>').join('')+(me.role==='ADMIN'?'<button onclick="loadFounding(\''+(d.phase==='suggest'?'start':'finish')+'\')">'+(d.phase==='suggest'?'추천 마감 및 투표 시작':'투표 마감')+'</button>':''),['foundName']);
  }catch(e){if(fromPopup)throw e;if(op!=='state')alert(e.message);else if($('#founding'))$('#founding').textContent=e.message;}finally{if(op!=='state')foundingBusy=false;}
 }
-setInterval(()=>{if(me&&!document.hidden&&!idolLive){inboxRefresh();refreshFoundingPopup().catch(()=>{});}},15000);
+setInterval(()=>{if(!me||document.hidden)return;const pending=inboxActive().some(k=>{const e=inboxElement(k);return e&&!e.dataset.inboxReady;});if(pending||!idolLive)inboxRefresh();if(!idolLive)refreshFoundingPopup().catch(()=>{});},15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me){inboxRequest(0);refreshFoundingPopup().catch(()=>{});}});
 
 boot();

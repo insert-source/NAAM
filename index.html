@@ -1419,7 +1419,7 @@ async function worldCreate(){
  const a=$('#eventA')?.value,b=$('#eventB')?.value,body=$('#eventIncident')?.value.trim(),headline=$('#eventHeadline')?.value.trim();
  if(!a||!b||!body)return alert('멤버 두 명과 사건 내용을 입력하세요.');
  const names=[worldState.members.find(m=>m.id===a)?.name,worldState.members.find(m=>m.id===b)?.name];
- if(!confirm(names.join(' × ')+' 열애설을 전체 공개하고 다른 커플링을 붐업한 뒤 두 당사자에게 캐입 팝업을 띄울까요?'))return;
+ if(!confirm(names.join(' × ')+' 열애설을 전체 공개하고 다른 커플링을 붐업한 뒤 전체에게 사건 팝업을 띄울까요? 캐입은 두 당사자만 제출합니다.'))return;
  worldBusy=true;worldPairOptions();const owner=me.id;
  try{await worldWrite('create',{p_a:a,p_b:b,p_body:body,p_headline:headline||null});if(me?.id!==owner)return;const msg=$('#eventAdminStatus');if(msg)msg.textContent='사건이 공개되었습니다. 다른 커플링 붐업이 반영되었으며 당사자 지문을 기다리는 중입니다.';await worldRefresh(true);}
  catch(e){const msg=$('#eventAdminStatus');if(msg)msg.textContent=e.message;else alert(e.message);}
@@ -1436,11 +1436,28 @@ async function worldResolve(id){
  finally{if(me?.id===owner){worldRunning.delete(id);await worldRefresh(true);worldPaint();}}
 }
 function worldOpenById(id){const e=worldState.events.find(x=>x.id===id);if(e)worldOpen(e,true);}
+function worldPublicKey(e,phase){return 'stardays:event:'+me.id+':'+e.id+':'+phase;}
+function worldPublicSeen(e,phase){const k=worldPublicKey(e,phase);try{return worldDismissed.has(k)||localStorage.getItem(k)==='1';}catch{return worldDismissed.has(k);}}
+function worldPublicMark(e,phase){const k=worldPublicKey(e,phase);worldDismissed.add(k);try{localStorage.setItem(k,'1');}catch{}}
 function worldMaybePopup(){
  if(!me||document.hidden||albumModalBlocked()||$('#worldEventPopup'))return;
- const e=worldState.events.find(x=>x.mine&&x.status==='pending'&&!x.my_submitted&&!worldDismissed.has(x.id+':pending'))
-  ||worldState.events.find(x=>x.mine&&x.status==='resolved'&&!x.my_seen&&!worldDismissed.has(x.id+':resolved'));
- if(e)worldOpen(e,false);
+ const rows=worldState.events.filter(x=>x.status!=='cancelled');
+ const e=rows.find(x=>x.mine&&x.status==='pending'&&!x.my_submitted&&!worldDismissed.has(x.id+':pending'))
+  ||rows.find(x=>x.mine&&x.status==='resolved'&&!x.my_seen&&!worldDismissed.has(x.id+':resolved'));
+ if(e){worldOpen(e,false);return;}
+ const news=rows.find(x=>!x.mine&&!worldPublicSeen(x,'initial'));
+ if(news){worldPublicOpen(news,'initial');return;}
+ const result=rows.find(x=>!x.mine&&x.status==='resolved'&&!worldPublicSeen(x,'resolved'));
+ if(result)worldPublicOpen(result,'resolved');
+}
+function worldPublicOpen(e,phase){
+ if(!me||e.mine||document.hidden||albumModalBlocked())return;
+ const owner=me.id,done=phase==='resolved',d=document.createElement('dialog');d.id='worldEventPopup';d.className='world-dialog';d.dataset.event=e.id;
+ const article=done?worldArticle(e,true):worldArticle({...e,status:'pending'},true);
+ d.innerHTML='<div class="world-dialog-head"><b>'+(done?'사건 후속 보도':'긴급 사건 발생!')+'</b><button type="button" class="world-close">확인</button></div><div class="world-dialog-body"><h2>'+esc(e.headline)+'</h2>'+article+'</div>';
+ document.body.append(d);d.showModal();inboxPlay();
+ const finish=()=>{if(me?.id!==owner)return;worldPublicMark(e,phase);worldCloseDialog(d);};
+ d.querySelector('.world-close').onclick=finish;d.addEventListener('cancel',ev=>{ev.preventDefault();finish();});
 }
 function worldOpen(e,manual=false){
  if(!me||!e.mine||document.hidden||albumModalBlocked())return;

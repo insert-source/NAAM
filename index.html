@@ -543,7 +543,7 @@ async function loadInlineAlbumReactions(albums,owner,force=false){
    }
   }
   for(const a of released){
-   if(me?.id!==owner||document.hidden)break;
+   if(me?.id!==owner||document.hidden||(!force&&!document.querySelector('details[data-record-list="album"][open]')))break;
    const key=owner+':'+a.id;
    paintAlbumReaction(a.id,owner);
    if(albumReactionTexts.has(key)||albumInlineAttempts.has(key))continue;
@@ -669,19 +669,30 @@ function recordListKey(kind){return (me?.id||'')+':'+kind;}
 function updateRecordListState(node){
  if(!node?.isConnected||node.dataset.owner!==me?.id)return;
  recordListStates.set(recordListKey(node.dataset.recordList),node.open);
- if(node.open&&node.dataset.recordList==='album'&&me)loadAlbums();
+ if(node.open&&node.dataset.recordList==='album'&&me&&albumListCache?.owner===me.id)loadInlineAlbumReactions(albumListCache.albums,me.id).catch(()=>{});
 }
-function recordListMarkup(kind,label,count,content,empty){
+function recordListMarkup(kind,label,count,content,empty,extra=''){
  const current=document.querySelector('details[data-record-list="'+kind+'"]');
  const expanded=current?.dataset.owner===me?.id?current.open:recordListStates.get(recordListKey(kind))===true;
- return '<details class="record-list-fold" data-record-list="'+kind+'" data-owner="'+esc(me?.id||'')+'" '+(expanded?'open':'')+' ontoggle="updateRecordListState(this)"><summary><b>'+esc(label)+'</b><span class="record-list-count">'+Number(count).toLocaleString('ko-KR')+'건</span></summary><div class="record-list-body">'+(content||'<p class="muted">'+esc(empty)+'</p>')+'</div></details>';
+ return '<details class="record-list-fold" data-record-list="'+kind+'" data-owner="'+esc(me?.id||'')+'" '+(expanded?'open':'')+' ontoggle="updateRecordListState(this)"><summary><b>'+esc(label)+'</b>'+extra+'<span class="record-list-count">'+Number(count).toLocaleString('ko-KR')+'건</span></summary><div class="record-list-body">'+(content||'<p class="muted">'+esc(empty)+'</p>')+'</div></details>';
 }
 function albumRecordMarkup(a,owner){
  const mins=testMode?0:Math.max(0,Math.ceil((Date.parse(a.started_at)+10800000-Date.now())/60000));
  return `<div class="post"><b>${esc(a.title)}</b><p>${esc(groupData.votes.find(v=>v.id===a.plan_vote)?.input||'')}</p>${a.released_at?`<p>작품 등급 <b>${esc(a.grade||'기록 없음')}</b>${a.outcome?' · '+esc(a.outcome):''} · ${Number(a.sales).toLocaleString('ko-KR')}장 · ${albumSettled(a)?'판매 종료':albumFinished(a)?'집계 확인 중':albumTime(Math.max(0,Math.ceil((Date.parse(a.released_at)+ALBUM_SALE_MS-Date.now())/60000)))+' 남음'}</p>${albumInlineMarkup(a,owner)}`:mins?`<p>제작 중 · ${albumTime(mins)} 남음</p>`:`<button onclick="albumCommand('release','${a.id}')">발매</button>`}</div>`;
 }
-async function loadAlbums(){const owner=me?.id,el=$('#albumzone'),chart=$('#homeAlbumChart');if(!owner||(!el&&!chart))return;lastAlbumRead=Date.now();const modeJob=refreshTestMode();const {data,error}=await readRPC('idol_album_state');await Promise.race([modeJob,new Promise(resolve=>setTimeout(resolve,750))]);if(me?.id!==owner||$('#albumzone')!==el||$('#homeAlbumChart')!==chart)return;if(error){if(el)panelRetry(el,error,loadAlbums);if(chart)panelRetry(chart,error,loadAlbums);return;}if(!data||!Array.isArray(data.albums)){panelRetry(el,'잘못된 앨범 응답',loadAlbums);return;}if(page==='home')showVotePopup(groupData);if($('#homeAlbumChart'))$('#homeAlbumChart').innerHTML=albumChartRows(data.chart);if(el)stablePanel(el,`<h3>앨범 제작 및 기록</h3><p class="note">작품 등급은 실력·제작 경험, 판매량은 인지도·팬덤·화제성에도 영향을 받습니다.</p>${groupData.votes.filter(v=>v.type==='앨범 제작'&&v.status==='가결'&&!data.albums.some(a=>a.plan_vote===v.id)).map(v=>`<p>${esc(v.title)} <button onclick="albumCommand('start','${v.id}')">제작 시작 · 30,000원</button></p>`).join('')}${data.albums.filter(a=>!a.released_at).map(a=>albumRecordMarkup(a,owner)).join('')}${recordListMarkup('album','발매 앨범 목록',data.albums.filter(a=>a.released_at).length,data.albums.filter(a=>a.released_at).map(a=>albumRecordMarkup(a,owner)).join(''),'아직 발매된 앨범이 없습니다.')}`,[]);receiveAlbumStatus(data.albums,owner);loadInlineAlbumReactions(data.albums,owner).catch(()=>{});}
-setInterval(albumSalesTick,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)checkAlbumSales().catch(()=>{});});
+let albumListCache=null;
+function productionFold(a,owner){
+ const deadline=Date.parse(a.started_at)+10800000;
+ const mins=testMode?0:Math.max(0,Math.ceil((deadline-Date.now())/60000));
+ const kind='production-'+a.id;
+ const current=document.querySelector('details[data-record-list="'+kind+'"]');
+ const open=current?.dataset.owner===owner?current.open:recordListStates.get(recordListKey(kind))===true;
+ return `<details class="record-list-fold" data-record-list="${esc(kind)}" data-owner="${esc(owner)}" ${open?'open':''} ontoggle="updateRecordListState(this)"><summary><b data-production-deadline="${deadline}" data-production-test="${testMode?1:0}">${mins?'제작 중 · '+albumTime(mins)+' 남음':'제작 완료 · 발매 가능'}</b></summary><div class="record-list-body">${albumRecordMarkup(a,owner)}</div></details>`;
+}
+function albumGradeSummary(albums){return `<span class="album-grade-summary">${albums.map(a=>`<span class="album-grade-chip">${esc(a.title)} <b>${esc(a.grade||'기록 없음')}</b></span>`).join('')}</span>`;}
+function updateProductionClocks(){if(document.hidden)return;for(const el of document.querySelectorAll('[data-production-deadline]')){const mins=el.dataset.productionTest==='1'?0:Math.max(0,Math.ceil((Number(el.dataset.productionDeadline)-Date.now())/60000));const text=mins?'제작 중 · '+albumTime(mins)+' 남음':'제작 완료 · 발매 가능';if(el.textContent!==text)el.textContent=text;const body=el.closest('details')?.querySelector('.record-list-body .post');if(body){const status=body.querySelector('p:last-child');if(status&&status.textContent.startsWith('제작 중 ·')){if(mins)status.textContent=text;else{const btn=document.createElement('button');btn.textContent='발매';const id=el.closest('details').dataset.recordList.slice(11);btn.onclick=()=>albumCommand('release',id);status.replaceWith(btn);}}}}}
+async function loadAlbums(){const owner=me?.id,el=$('#albumzone'),chart=$('#homeAlbumChart');if(!owner||(!el&&!chart))return;lastAlbumRead=Date.now();const modeJob=refreshTestMode();const {data,error}=await readRPC('idol_album_state');await Promise.race([modeJob,new Promise(resolve=>setTimeout(resolve,750))]);if(me?.id!==owner||$('#albumzone')!==el||$('#homeAlbumChart')!==chart)return;if(error){if(el)panelRetry(el,error,loadAlbums);if(chart)panelRetry(chart,error,loadAlbums);return;}if(!data||!Array.isArray(data.albums)){panelRetry(el,'잘못된 앨범 응답',loadAlbums);return;}albumListCache={owner,albums:data.albums};const released=data.albums.filter(a=>a.released_at);const planned=new Set(data.albums.map(a=>a.plan_vote));if(page==='home')showVotePopup(groupData);if($('#homeAlbumChart'))$('#homeAlbumChart').innerHTML=albumChartRows(data.chart);if(el)stablePanel(el,`<h3>앨범 제작 및 기록</h3><p class="note">작품 등급은 실력·제작 경험, 판매량은 인지도·팬덤·화제성에도 영향을 받습니다.</p>${groupData.votes.filter(v=>v.type==='앨범 제작'&&v.status==='가결'&&!planned.has(v.id)).map(v=>`<p>${esc(v.title)} <button onclick="albumCommand('start','${v.id}')">제작 시작 · 30,000원</button></p>`).join('')}${data.albums.filter(a=>!a.released_at).map(a=>productionFold(a,owner)).join('')}${recordListMarkup('album','발매 앨범 목록',released.length,released.map(a=>albumRecordMarkup(a,owner)).join(''),'아직 발매된 앨범이 없습니다.',albumGradeSummary(released))}`,[]);receiveAlbumStatus(data.albums,owner);loadInlineAlbumReactions(data.albums,owner).catch(()=>{});}
+setInterval(()=>{updateProductionClocks();albumSalesTick();},15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)checkAlbumSales().catch(()=>{});});
 function albumForm(k,id){$('#albumform').innerHTML=`<textarea id="albumrp" maxlength="1000" placeholder="제작 활동 캐입"></textarea><button onclick="albumCommand('${k}','${id}')">D100 판정 · AP 5</button>`}
 async function albumCommand(op,id){if(albumBusy)return;const rp=$('#albumrp')?.value.trim()||null;const sig=JSON.stringify([op,id,rp]);if(albumPending?.sig!==sig)albumPending={sig,id:crypto.randomUUID()};albumBusy=true;try{const {error}=await sb.rpc('idol_album_command',{p_op:op,p_id:id,p_rp:rp,p_request:albumPending.id});if(error)throw error;albumPending=null;const {data:s,error:e}=await readRPC('idol_get_stats');if(e)throw e;Object.assign(me,{ap:s.ap,hp:s.hp,stress:s.stress,cash:Number(s.cash),fans:s.fans,popularity:s.popularity??0,buzz:s.buzz??0,careerActions:s.career_actions??0,stats:s.skills,items:s.items});go('home');await loadGroups();await loadAlbums()}catch(e){alert(e.message)}finally{albumBusy=false}}
 let shipBusy=false,shipPending=null;
@@ -1673,7 +1684,7 @@ header b:after,nav:before{content:none!important;display:none!important}.authwra
 .record-list-fold[open]>summary:before{content:'▼'}
 .record-list-fold>summary .record-list-count{margin-left:auto;font-size:11px;white-space:nowrap}
 .record-list-fold[open]>summary{border-bottom:1px solid var(--line,#cbbfb4)}
-.record-list-body{padding:6px 8px}
+.album-grade-summary{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0}.album-grade-chip{background:#fffaf0;border:1px solid #cbbfb4;border-radius:4px;padding:3px 6px;font-size:11px;overflow-wrap:anywhere}.album-grade-chip b{color:#6046a2}.record-list-fold>summary{flex-wrap:wrap}.record-list-body{padding:6px 8px}
 .record-list-body>.post:last-child{margin-bottom:0}
 </style>
 <style id="meeting-fold-style">

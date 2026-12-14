@@ -1337,13 +1337,20 @@ function clearWorldNotices(){
  concertPopupRows=[];concertPopupFetch=null;concertPopupLast=0;concertPopupSeen=new Set();
 }
 function worldEnsure(){if(worldOwner!==me?.id){clearWorldNotices();worldOwner=me?.id||null;}}
+function newsMount(host){
+ if($('#newsAdmin'))return;const c=document.createElement('section');c.id='newsAdmin';c.className='card world-news';c.innerHTML=`<h2>일반 기사 발행</h2><label>기사 유형<select id="newsCategory">${['일반 기사','열애설','불화설','논란','미담','활동 소식','목격담','기타'].map(x=>'<option>'+x+'</option>').join('')}</select></label><label>제목<input id="newsHeadline" maxlength="120"></label><label>본문<textarea id="newsIncident" maxlength="5000"></textarea></label><label>관련 멤버 (선택, 복수 선택 가능)<select id="newsMembers" multiple size="5"></select></label><label>소속사 입장 (선택)<textarea id="newsAgency" maxlength="1500"></textarea></label><label><input type="checkbox" id="newsComments" checked> AI 댓글 4~6개</label><label><input type="checkbox" id="newsPopup" checked> 전체 자동 팝업</label><button id="newsPublish">기사 발행</button><p id="newsStatus" class="muted"></p>`;host.prepend(c);$('#newsPublish').onclick=newsPublish;newsMembers();
+}
+function newsMembers(){const el=$('#newsMembers');if(!el)return;const markup=(worldState.members||[]).map(m=>'<option value="'+esc(m.id)+'">'+esc(m.name)+'</option>').join('');if(el.dataset.options!==markup){const selected=new Set([...el.selectedOptions].map(x=>x.value));el.innerHTML=markup;el.dataset.options=markup;for(const o of el.options)o.selected=selected.has(o.value);}}
+let newsBusy=false;
+async function newsPublish(){if(newsBusy||me?.role!=='ADMIN')return;const input={headline:$('#newsHeadline').value.trim(),incident:$('#newsIncident').value.trim(),category:$('#newsCategory').value,agency:$('#newsAgency').value.trim(),members:[...$('#newsMembers').selectedOptions].map(x=>x.value),comments:$('#newsComments').checked,auto_popup:$('#newsPopup').checked};if(!input.headline||!input.incident)return alert('제목과 본문을 입력하세요.');if(!confirm('기사를 공개할까요?'))return;newsBusy=true;$('#newsPublish').disabled=true;$('#newsStatus').textContent='발행 중…';try{const {data,error}=await sb.functions.invoke('idol-ai',{body:{mode:'news_publish',event_input:input}});if(error){let msg=error.message;try{msg=(await error.context.json()).error||msg}catch{}throw Error(msg);}if(!data?.published)throw Error(data?.error||'발행 응답 확인 실패');if($('#newsStatus'))$('#newsStatus').textContent='발행 완료';await worldRefresh(true);}catch(e){if($('#newsStatus'))$('#newsStatus').textContent='발행 실패';alert(e.message);}finally{newsBusy=false;if($('#newsPublish'))$('#newsPublish').disabled=false;}}
+
 function worldMount(){
  if(!me)return;worldEnsure();const app=$('#app');if(!app)return;
  if(page==='admin'&&me.role==='ADMIN'){
   const host=app.querySelector('.admin-column');if(host&&!$('#worldEventAdmin')){
    const card=document.createElement('section');card.className='card world-news';card.id='worldEventAdmin';
-   card.innerHTML='<h2>운영 이벤트 · 열애설</h2><label>대상 A<select id="eventA"></select></label><label>대상 B<select id="eventB"></select></label><label>기사 제목 (선택)<input id="eventHeadline" maxlength="120" placeholder="미입력 시 두 멤버 이름으로 자동 작성"></label><label>사건 내용<textarea id="eventIncident" rows="4" maxlength="1500">팬들이 두 사람의 친밀한 모습과 관계에 주목하면서 온라인에서 열애설이 확산되었다.</textarea></label><label>소속사 입장<select id="eventAgency"><option value="deny">사실무근</option><option value="checking">확인 중</option><option value="private">확인 불가</option><option value="accept">열애 인정</option><option value="none">무대응 / 추후 발표</option><option value="custom">직접 작성</option></select></label><label>직접 작성 (선택)<textarea id="eventAgencyText" maxlength="1500"></textarea></label><label><input type="checkbox" id="eventBoom" checked> 커플링 붐업</label><label><input type="checkbox" id="eventAutoPopup" checked> 전체 자동 팝업</label><button id="eventCreate">열애설 발생시키기</button><p id="eventAdminStatus" role="status" class="muted"></p><div id="worldEventList"></div>';
-   host.prepend(card);$('#eventA').onchange=()=>worldPairOptions(false);$('#eventCreate').onclick=worldCreate;
+   card.innerHTML='<h2>기사 관리 · 열애설 이벤트</h2><label>대상 A<select id="eventA"></select></label><label>대상 B<select id="eventB"></select></label><label>기사 제목 (선택)<input id="eventHeadline" maxlength="120" placeholder="미입력 시 두 멤버 이름으로 자동 작성"></label><label>사건 내용<textarea id="eventIncident" rows="4" maxlength="1500">팬들이 두 사람의 친밀한 모습과 관계에 주목하면서 온라인에서 열애설이 확산되었다.</textarea></label><label>소속사 입장<select id="eventAgency"><option value="deny">사실무근</option><option value="checking">확인 중</option><option value="private">확인 불가</option><option value="accept">열애 인정</option><option value="none">무대응 / 추후 발표</option><option value="custom">직접 작성</option></select></label><label>직접 작성 (선택)<textarea id="eventAgencyText" maxlength="1500"></textarea></label><label><input type="checkbox" id="eventBoom" checked> 커플링 붐업</label><label><input type="checkbox" id="eventAutoPopup" checked> 전체 자동 팝업</label><button id="eventCreate">열애설 발생시키기</button><p id="eventAdminStatus" role="status" class="muted"></p><div id="worldEventList"></div>';
+   host.prepend(card);newsMount(host);$('#eventA').onchange=()=>worldPairOptions(false);$('#eventCreate').onclick=worldCreate;
   }
  }else if(['home','feed','fandom','group','career','more','boble'].includes(page)){
   const host=page==='boble'?app.querySelector('.boble-phone'):app;
@@ -1377,6 +1384,7 @@ function worldArticle(e,full=false){
  return textPart('최초 보도',e.incident)+textPart('소속사 공식 입장',e.agency_statement)+textPart('최초 네티즌 댓글',e.initial_comments)+waveMarkup+(e.status==='resolved'?textPart('후속 보도',e.public_result)+textPart('팬·네티즌 반응',e.fan_reaction):'');
 }
 function worldRow(e){
+ if(e.kind==='news')return '<details class="world-article" data-world-event="'+esc(e.id)+'"><summary><b>'+esc(e.headline)+'</b> · '+esc(e.category)+'</summary>'+worldArticle(e)+'</details>';
  const mine=e.mine,admin=me?.role==='ADMIN',canAct=mine||admin;
  let ops='<button data-event="'+esc(e.id)+'" onclick="worldOpenById(this.dataset.event)">사건 팝업 보기</button>';
  if(mine&&e.status==='pending'&&!e.my_submitted)ops+='<button data-event="'+esc(e.id)+'" onclick="worldOpenById(this.dataset.event)">캐입 작성</button>';
@@ -1389,10 +1397,10 @@ function worldRow(e){
 function worldPaint(){
  if(!me||worldOwner!==me.id)return;const slot=$('#worldEventList');if(!slot)return;
  if(page==='admin')worldPairOptions();
- let rows=worldState.events||[];
+ let rows=[...(worldState.events||[])].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));newsMembers();
  if(page==='boble')rows=rows.filter(e=>e.member_a===bobleTarget||e.member_b===bobleTarget||e.group_id===worldState.my_group_id);
- if(page==='career'){const target=$('#careerselect')?.value||me.id;rows=rows.filter(e=>e.member_a===target||e.member_b===target);}
- if(page==='more')rows=rows.filter(e=>e.mine);
+ if(page==='career'){const target=$('#careerselect')?.value||me.id;rows=rows.filter(e=>e.member_a===target||e.member_b===target||e.members?.includes(target));}
+ if(page==='more')rows=rows.filter(e=>e.mine||e.members?.includes(me.id));
  if(page==='group')rows=rows.filter(e=>e.group_id===worldState.my_group_id);
  if(['home','boble','group','more','career'].includes(page)){const important=rows.filter(e=>e.mine&&(!e.my_submitted||e.status==='resolved'&&!e.my_seen||e.can_retry));rows=[...important,...rows.filter(e=>!important.includes(e)).slice(0,page==='boble'?2:5)];}
  const card=$('#worldEventCard');if(card)card.hidden=!rows.length&&!worldLoadError;
@@ -1405,7 +1413,7 @@ async function worldRefresh(force=false){
  if(worldFetch){if(force)worldQueued=true;return worldFetch;}
  if(!force&&Date.now()-worldLastRead<5000){worldMaybePopup();return;}
  const owner=me.id;worldLastRead=Date.now();
- const work=(async()=>{try{const {data,error}=await readRPC('idol_event_manage',{p_op:'state'});
+ const work=(async()=>{try{const {data,error}=await readRPC('idol_news_state',{});
   if(me?.id!==owner||worldOwner!==owner)return;if(error)throw error;
   if(!Array.isArray(data?.events))throw Error('이벤트 상태 조회 실패');
   const old=new Map(worldState.events.map(e=>[e.id,e.status]));
@@ -1554,7 +1562,7 @@ function worldPublicOpen(e,phase,manual=false){
  if(!me||(!manual&&e.mine)||document.hidden||$('#worldEventPopup'))return;
  const owner=me.id,done=phase==='resolved',d=document.createElement('dialog');d.id='worldEventPopup';d.className='world-dialog';d.dataset.event=e.id;
  const article=done?worldArticle(e,true):worldArticle({...e,status:'pending'},true);
- d.innerHTML='<div class="world-dialog-head"><b>'+(done?'사건 후속 보도':'긴급 사건 발생!')+'</b><button type="button" class="world-close">확인</button></div><div class="world-dialog-body"><h2>'+esc(e.headline)+'</h2>'+article+'</div>';
+ d.innerHTML='<div class="world-dialog-head"><b>'+(e.kind==='news'?'기사 속보':done?'사건 후속 보도':'긴급 사건 발생!')+'</b><button type="button" class="world-close">확인</button></div><div class="world-dialog-body"><h2>'+esc(e.headline)+'</h2>'+article+'</div>';
  document.body.append(d);d.showModal();inboxPlay();
  const finish=()=>{if(me?.id!==owner)return;worldPublicMark(e,phase);worldCloseDialog(d);};
  d.querySelector('.world-close').onclick=finish;d.addEventListener('cancel',ev=>{ev.preventDefault();finish();});

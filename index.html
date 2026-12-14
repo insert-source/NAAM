@@ -182,7 +182,7 @@ function paintAtlas(c,part,a,y){
  const img=c.getImageData(24,y,64,part.h);
  for(let i=0;i<part.bytes.length;i++){
   let id=part.bytes[i],x=i%64,row=Math.floor(i/64);
-  if(!id||(y===0&&row>=54))continue;
+  if(!id||(y===0&&row>=51))continue;
   // Use the base art's eye shadows, flattening the lower eyelid for a narrower eye option.
   if(y===0&&a.eyes===1&&row>=42&&row<=43&&((x>=21&&x<=29)||(x>=35&&x<=43))&&part.p[id][3]===3){const q=rgbHex(a.skinHex);img.data.set([...q,255],i*4);continue}
   const p=colors[id];img.data.set([p[0],p[1],p[2],255],i*4);
@@ -193,7 +193,10 @@ function drawIdol(canvas,raw){
  const a=normalizeLook(raw),c=canvas.getContext('2d');
  c.clearRect(0,0,112,112);c.imageSmoothingEnabled=false;
  const body=bodyIndex(a),head=idolAtlas.heads[headMap[a.style]];
- paintAtlas(c,idolAtlas.bodies[body||0],a,44);paintAtlas(c,head,a,0);
+ paintAtlas(c,idolAtlas.bodies[body||0],a,48);
+ // Connect the original body neckline to the chin without retaining the head atlas collar fragments.
+ c.fillStyle=a.skinHex;c.fillRect(53,49,7,3);
+ paintAtlas(c,head,a,0);
  c.save();c.translate(24,0);
  const shade=(h,n)=>'#'+rgbHex(h).map(v=>clampByte(v+n).toString(16).padStart(2,'0')).join('');
  const r=(x,y,w,h,k)=>{c.fillStyle=k;c.fillRect(x,y,w,h)};
@@ -204,7 +207,7 @@ function drawIdol(canvas,raw){
  }
  // Independent skirt style for normal, school and jacket outfits.
  if(a.pants>=3&&body===0){
-  c.save();c.translate(0,-10);
+  c.save();c.translate(0,-6);
   const top=78,hem=a.pants===4?88:a.pants===5?95:91;
   r(15,top,34,104-top,'rgba(0,0,0,0)');c.clearRect(14,top,36,104-top);
   polygon([[18,top],[46,top],[51,hem],[13,hem]],outline);
@@ -242,7 +245,7 @@ function drawIdol(canvas,raw){
   r(31,y+3,3,1,g);r(16,y+3,4,1,g);r(45,y+3,4,1,g);
  }
  if(a.earrings){const e=a.earHex;for(const x of [16,45]){r(x,44,3,3,outline);r(x+1,44,2,2,e);if(a.earrings===2){r(x+1,47,2,6,outline);r(x+1,47,1,5,e);r(x,51,4,3,outline);r(x+1,52,2,1,shade(e,35));}}}
- if(a.necklace){c.save();c.translate(0,a.necklace===3?-4:-7);const n=a.neckHex;
+ if(a.necklace){c.save();c.translate(0,a.necklace===3?0:-3);const n=a.neckHex;
   if(a.necklace===3){r(26,51,12,4,outline);r(27,52,10,2,n);r(31,54,3,2,shade(n,40));}
   else{
    const chain=[[23,54],[24,56],[26,58],[28,60],[31,61],[34,60],[36,58],[38,56],[39,54]];

@@ -1514,6 +1514,8 @@ async function worldCreate(){
 
  } catch(e) {
    console.error('[EVENT] 생성 실패:', e);
+  const status = $('#eventAdminStatus');
+if(status) status.textContent = '사건 생성 실패';
    alert('열애설 발생 실패: ' + e.message);
 
  } finally {

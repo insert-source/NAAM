@@ -133,13 +133,13 @@ async function idolFlush(){
 }
 function idolSignal(k){idolDirty.add(k);if(!idolTimer)idolTimer=setTimeout(idolFlush,600);}
 
-function idolConnect(){const owner=me?.id||null;if(owner===idolOwner)return;if(idolChannel)sb.removeChannel(idolChannel);idolOwner=owner;idolLive=false;idolChannel=null;if(!owner)return;idolChannel=sb.channel('idol-change-'+owner).on('postgres_changes',{event:'INSERT',schema:'public',table:'idol_change_signal'},e=>idolSignal(e.new.kind)).subscribe(status=>{if(idolOwner!==owner)return;idolLive=status==='SUBSCRIBED';if(idolLive)for(const k of ['chat','feed','ai','group','album','boble'])idolSignal(k);});}
-setInterval(idolConnect,2000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){for(const k of ['chat','feed','ai','group','album','boble'])idolSignal(k);}});
+function idolConnect(){const owner=me?.id||null;if(owner===idolOwner)return;if(idolChannel)sb.removeChannel(idolChannel);idolOwner=owner;idolLive=false;idolChannel=null;if(!owner)return;idolChannel=sb.channel('idol-change-'+owner).on('postgres_changes',{event:'INSERT',schema:'public',table:'idol_change_signal'},e=>idolSignal(e.new.kind)).subscribe(status=>{if(idolOwner!==owner)return;idolLive=status==='SUBSCRIBED';if(idolLive&&Date.now()-lastInboxRead>15000)for(const k of ['chat','feed','group','album','boble'])idolSignal(k);});}
+setInterval(idolConnect,2000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me&&Date.now()-lastInboxRead>15000){for(const k of ['chat','feed','ai','group','album','boble'])idolSignal(k);}});
 // Safety refresh for missed events, without continuous polling.
 setInterval(()=>{if(!document.hidden&&me&&idolLive)for(const k of ['chat','feed','ai','group','boble'])idolSignal(k)},120000);
 
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const IDOL_DB_URL='https://zflyufkyycugswtmgmby.supabase.co',IDOL_DB_KEY='sb_publishable_GKt2RLlHrov3EtJxoGFZCQ_v-FBm-K9',IDOL_AUTH_KEY='star-days-idol-auth-v1';const sb=window.supabase.createClient(IDOL_DB_URL,IDOL_DB_KEY,{auth:{storageKey:IDOL_AUTH_KEY}});const key='star-days-auth-preview-v2';let db=JSON.parse(localStorage.getItem(key)||'{"users":[],"posts":[],"groups":[],"votes":[],"ships":{},"fics":[]}'), me=null, page='home', photo='';const save=()=>localStorage.setItem(key,JSON.stringify(db));const uid=()=>crypto.randomUUID?.()||String(Date.now()+Math.random());const money=n=>Number(n).toLocaleString('ko-KR')+'원';const stats=['VOCAL','DANCE','RAP','CHARM','SENSE','PRODUCE'];const colors=['#382b3e','#9b6749','#e6c176','#c45d78','#7776bd','#eeeeee'];const skins=['#f5c9a9','#d99c75','#a96b50','#754a39'];const clothes=['#8c78c9','#ec91aa','#75b6aa','#45536c','#f1d47c'];const defaultLook={hair:0,skin:0,cloth:0,style:0,eyes:0,eyeColor:0,pants:0,shoes:0,hat:0,accessory:0,outfit:0,cut:0};
+const IDOL_DB_URL='https://zflyufkyycugswtmgmby.supabase.co',IDOL_DB_KEY='sb_publishable_GKt2RLlHrov3EtJxoGFZCQ_v-FBm-K9',IDOL_AUTH_KEY='star-days-idol-auth-v1';const sb=window.supabase.createClient(IDOL_DB_URL,IDOL_DB_KEY,{auth:{storageKey:IDOL_AUTH_KEY}});const key='star-days-auth-preview-v2';let db=JSON.parse(localStorage.getItem(key)||'{"users":[],"posts":[],"groups":[],"votes":[],"ships":{},"fics":[]}'), me=null, page='home', photo='';const save=()=>{try{localStorage.setItem(key,JSON.stringify(db));}catch(e){console.warn('로컬 캐시 저장 실패',e?.name);}};const uid=()=>crypto.randomUUID?.()||String(Date.now()+Math.random());const money=n=>Number(n).toLocaleString('ko-KR')+'원';const stats=['VOCAL','DANCE','RAP','CHARM','SENSE','PRODUCE'];const colors=['#382b3e','#9b6749','#e6c176','#c45d78','#7776bd','#eeeeee'];const skins=['#f5c9a9','#d99c75','#a96b50','#754a39'];const clothes=['#8c78c9','#ec91aa','#75b6aa','#45536c','#f1d47c'];const defaultLook={hair:0,skin:0,cloth:0,style:0,eyes:0,eyeColor:0,pants:0,shoes:0,hat:0,accessory:0,outfit:0,cut:0};
 function sprite(u){return `<div class="sprite" tabindex="0" data-look="${esc(JSON.stringify(u.look||defaultLook))}"><canvas width="64" height="64"></canvas>${u.photo?`<img class="portrait" src="${esc(u.photo)}" alt="${esc(u.previewAlias!==undefined?(u.name+(u.previewAlias&&u.previewAlias!==u.name?' ('+u.previewAlias+')':'')):displayName(u.name))} 프로필">`:''}<strong>${esc(u.previewAlias!==undefined?(u.name+(u.previewAlias&&u.previewAlias!==u.name?' ('+u.previewAlias+')':'')):displayName(u.name))}</strong></div>`}function draw(){document.querySelectorAll('.sprite').forEach(el=>{const a=JSON.parse(el.dataset.look),c=el.querySelector('canvas').getContext('2d');c.clearRect(0,0,64,64);c.save();c.scale(2,2);const r=(x,y,w,h,k)=>{c.fillStyle=k;c.fillRect(x,y,w,h)},shade=(hex,n)=>{let v=parseInt(hex.slice(1),16);if(hex.length===4)v=parseInt(hex.slice(1).split('').map(x=>x+x).join(''),16);return '#'+[v>>16,(v>>8)&255,v&255].map(x=>Math.max(0,Math.min(255,x+n)).toString(16).padStart(2,'0')).join('')};const h=colors[a.hair]||colors[0],s=skins[a.skin]||skins[0],t=clothes[a.cloth]||clothes[0],o='#39252e',hs=shade(h,-35),hl=shade(h,35),ss=shade(s,-30),st=+a.style||0;
 // stepped silhouette, short hair and ears
 r(11,1,10,1,o);r(8,2,16,2,o);r(7,4,18,6,o);r(6,7,20,3,o);r(8,10,16,4,o);r(9,4,14,6,h);r(11,2,9,2,h);r(8,6,4,4,hs);r(20,5,4,5,hs);r(12,3,7,1,hl);r(14,4,8,2,hl);r(10,8,12,6,s);r(9,10,2,3,ss);r(21,10,2,3,ss);r(11,13,10,2,s);r(13,15,6,1,ss);
@@ -147,7 +147,7 @@ const fringes=[[[9,6,5,4],[14,6,4,2],[18,7,5,3]],[[9,5,8,3],[10,8,4,3],[17,6,6,2
 // body and articulated limbs
 r(13,16,6,2,s);r(10,17,12,9,o);r(8,18,3,7,o);r(21,18,3,7,o);r(7,23,4,3,o);r(21,23,4,3,o);r(8,23,2,2,s);r(22,23,2,2,s);r(11,18,10,7,t);r(11,19,2,5,shade(t,-35));r(19,19,2,5,shade(t,-35));r(14,17,4,2,s);r(13,19,6,1,shade(t,35));let pc=['#403344','#496b99','#eeeeee','#443044','#e9a4c3','#ede3d5'][a.pants]||o,sc=['#403344','#eeeeee','#ec91aa'][a.shoes]||o;const outfit=+a.outfit||0,cut=+a.cut||0;let oc=['', '#405d91','#343044','#eaa5d8','#7d50bd'][outfit]||t;if(outfit||cut){r(11,18,10,7,oc);r(12,19,2,5,shade(oc,-35));r(18,19,2,5,shade(oc,35));r(15,19,2,5,'#f5d57a')}
 if(cut===1){r(13,18,6,5,'#fff5e7');r(15,19,2,4,'#bd476d')}if(cut===2){r(11,18,10,6,'#f8e9dc');r(13,18,6,2,'#c04c73');r(15,20,2,3,'#c04c73')}if(cut===3){r(11,18,10,7,'#302936');r(13,19,6,5,'#fff5e7');r(14,18,4,1,'#bd476d')}if(cut===4){r(11,18,10,7,'#e9a4c3');r(12,19,8,1,'#fff5e7');r(15,20,2,3,'#fff5e7')}if(cut===5){r(11,18,10,7,'#323849');r(12,19,2,5,'#a9d9d2');r(18,19,2,5,'#a9d9d2')}if(cut===6){r(11,18,10,7,'#fff5e7');r(12,18,2,6,'#d8ad63');r(18,18,2,6,'#d8ad63')}if(cut===7){r(11,18,10,7,'#6b477d');for(let x=12;x<21;x+=2)r(x,20+x%3,1,1,'#fff5e7')}
-r(11,25,10,5,o);r(12,25,3,4,pc);r(17,25,3,4,pc);if(+a.pants>=3||[2,3,4].includes(cut)){r(10,24,12,4,o);r(11,24,10,3,cut===3?'#302936':pc);for(let x=12;x<21;x+=3)r(x,25,1,2,shade(pc,-30));if(cut===3){r(13,24,6,3,'#fff5e7');r(11,27,10,1,'#fff5e7')}r(12,28,3,2,s);r(17,28,3,2,s)}r(10,30,6,2,o);r(16,30,6,2,o);r(11,30,4,1,sc);r(17,30,4,1,sc);if(+a.hat===1){r(8,2,16,3,'#b74772');r(11,1,10,1,'#e582a6')}if(+a.hat===2){r(9,2,14,3,'#405d91');r(18,5,8,1,'#263b65')}if(cut===3){r(10,2,12,1,'#fff5e7');for(let x=10;x<22;x+=3)r(x,1,2,1,'#fff5e7')}if(+a.accessory===1){r(9,13,1,2,'#f1d47c');r(22,13,1,2,'#f1d47c')}if(+a.accessory===2)r(15,17,2,1,'#f1d47c');c.restore()})}function scene(users,stage=false){return `<div class="scene ${stage?'stage':''}">${users.map(sprite).join('')}</div>`}const lookOptions={hair:['검정','갈색','금발','핑크','보라','백발'],skin:['밝은색','복숭아','갈색','짙은색'],cloth:['보라','핑크','민트','네이비','노랑'],style:['기본 숏컷','왼쪽 가르마','시스루 앞머리','일자 앞머리','올린 머리','비대칭 앞머리','리젠트','짧은 댄디컷'],eyes:['기본','가늘게','둥글게'],eyeColor:['검정','파랑','초록','갈색'],pants:['검정 바지','청바지','흰 바지','검정 스커트','핑크 스커트','크림 스커트'],shoes:['검정','흰색','핑크'],hat:['없음','베레모','캡'],accessory:['없음','귀걸이','목걸이'],cut:['기본 상의','정장','세일러복','메이드복','프릴 원피스','스트리트 재킷','왕자풍 제복','글리터 무대복']};const lookLabels=['머리색','피부색','상의색','헤어스타일','눈 모양','눈 색상','하의','신발','모자','액세서리','의상 스타일'];const outfitNames=['기본 의상','스쿨룩','스트리트','글리터 무대복','로열 무대복'];let wardrobeOwned=[],wardrobeBusy=false;function lookFields(){return Object.entries(lookOptions).filter(([k])=>k!=='cut'||me).map(([k,opts])=>`<label>${lookLabels[Object.keys(lookOptions).indexOf(k)]}<select id="${k}" onchange="preview()">${opts.map((v,j)=>k==='cut'&&j&&!wardrobeOwned.includes(j+4)?'':`<option value="${j}">${v}</option>`).join('')}</select></label>`).join('')+(me?`<label>특별 의상<select id="outfit" onchange="preview()"><option value="0">기본 의상</option>${wardrobeOwned.filter(n=>n<=4).map(n=>`<option value="${n}">${outfitNames[n]}</option>`).join('')}</select></label>`:'')}function look(){return Object.fromEntries(Object.keys(defaultLook).map(k=>[k,+($('#'+k)?.value||0)]))}function preview(){if($('#preview')){$('#preview').innerHTML=sprite({name:$('#name')?.value||me?.name||'MY IDOL',previewAlias:$('#stageName')?.value.trim()||'',look:look(),photo});draw()}}function upload(e){let f=e.target.files[0];if(!f)return;if(!/^image\/(png|jpeg|webp|gif)$/.test(f.type)||f.size>1000000){alert('1MB 이하 이미지 파일을 선택하세요.');return}let r=new FileReader();r.onload=()=>{photo=r.result;preview()};r.readAsDataURL(f)}
+r(11,25,10,5,o);r(12,25,3,4,pc);r(17,25,3,4,pc);if(+a.pants>=3||[2,3,4].includes(cut)){r(10,24,12,4,o);r(11,24,10,3,cut===3?'#302936':pc);for(let x=12;x<21;x+=3)r(x,25,1,2,shade(pc,-30));if(cut===3){r(13,24,6,3,'#fff5e7');r(11,27,10,1,'#fff5e7')}r(12,28,3,2,s);r(17,28,3,2,s)}r(10,30,6,2,o);r(16,30,6,2,o);r(11,30,4,1,sc);r(17,30,4,1,sc);if(+a.hat===1){r(8,2,16,3,'#b74772');r(11,1,10,1,'#e582a6')}if(+a.hat===2){r(9,2,14,3,'#405d91');r(18,5,8,1,'#263b65')}if(cut===3){r(10,2,12,1,'#fff5e7');for(let x=10;x<22;x+=3)r(x,1,2,1,'#fff5e7')}if(+a.accessory===1){r(9,13,1,2,'#f1d47c');r(22,13,1,2,'#f1d47c')}if(+a.accessory===2)r(15,17,2,1,'#f1d47c');c.restore()})}function scene(users,stage=false){return `<div class="scene ${stage?'stage':''}">${users.map(sprite).join('')}</div>`}const lookOptions={hair:['검정','갈색','금발','핑크','보라','백발'],skin:['밝은색','복숭아','갈색','짙은색'],cloth:['보라','핑크','민트','네이비','노랑'],style:['기본 숏컷','왼쪽 가르마','시스루 앞머리','일자 앞머리','올린 머리','비대칭 앞머리','리젠트','짧은 댄디컷'],eyes:['기본','가늘게','둥글게'],eyeColor:['검정','파랑','초록','갈색'],pants:['검정 바지','청바지','흰 바지','검정 스커트','핑크 스커트','크림 스커트'],shoes:['검정','흰색','핑크'],hat:['없음','베레모','캡'],accessory:['없음','귀걸이','목걸이'],cut:['기본 상의','정장','세일러복','메이드복','프릴 원피스','스트리트 재킷','왕자풍 제복','글리터 무대복']};const lookLabels=['머리색','피부색','상의색','헤어스타일','눈 모양','눈 색상','하의','신발','모자','액세서리','의상 스타일'];const outfitNames=['기본 의상','스쿨룩','스트리트','글리터 무대복','로열 무대복'];let wardrobeOwned=[],wardrobeBusy=false;function lookFields(){return Object.entries(lookOptions).filter(([k])=>k!=='cut'||me).map(([k,opts])=>`<label>${lookLabels[Object.keys(lookOptions).indexOf(k)]}<select id="${k}" onchange="preview()">${opts.map((v,j)=>k==='cut'&&j&&!wardrobeOwned.includes(j+4)?'':`<option value="${j}">${v}</option>`).join('')}</select></label>`).join('')+(me?`<label>특별 의상<select id="outfit" onchange="preview()"><option value="0">기본 의상</option>${wardrobeOwned.filter(n=>n<=4).map(n=>`<option value="${n}">${outfitNames[n]}</option>`).join('')}</select></label>`:'')}function look(){return Object.fromEntries(Object.keys(defaultLook).map(k=>[k,+($('#'+k)?.value||0)]))}function preview(){if($('#preview')){$('#preview').innerHTML=sprite({name:$('#name')?.value||me?.name||'MY IDOL',previewAlias:$('#stageName')?.value.trim()||'',look:look(),photo});draw()}}function upload(e){const f=e.target.files[0];if(!f)return;if(!/^image\/(png|jpeg|webp|gif)$/.test(f.type)||f.size>1000000){alert('1MB 이하 이미지 파일을 선택하세요.');return}const owner=me?.id||null,target=e.target;const r=new FileReader();r.onload=()=>{if(!target.isConnected||(me?.id||null)!==owner)return;if(f.type==='image/gif'){photo=r.result;preview();return;}const img=new Image();img.onload=()=>{if(!target.isConnected||(me?.id||null)!==owner)return;const scale=Math.min(1,384/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));c.getContext('2d').drawImage(img,0,0,c.width,c.height);const resized=c.toDataURL('image/webp',.88);photo=resized.length<r.result.length?resized:r.result;preview();};img.onerror=()=>{if(target.isConnected){photo=r.result;preview()}};img.src=r.result;};r.readAsDataURL(f)}
 function auth(mode='login'){const connection=$('#connectionStatus');if(connection)connection.hidden=true;inboxCapture();inboxFoundingClear();$('#inboxSound').hidden=true;clearVotePopup();groupData={groups:[],members:[],votes:[]};document.body.classList.remove('logged');me=null;voteAlbumCache=[];$('#nav').classList.add('hidden');$('#head').textContent='IDOL LIFE SIM';$('#app').innerHTML=`<div class="authwrap ${mode==='signup'?'signup-wrap':''}"><div class="card"><h2>${mode==='signup'?'연습생 등록':'아이돌 로그인'}</h2><label>캐릭터 이름<input id="name" oninput="preview()" maxlength="30"></label><label>비밀번호<input id="pw" type="password"></label>${mode==='signup'?`<label>예명 (선택)<input id="stageName" maxlength="30" oninput="preview()"></label><label class="position-signup">포지션<select id="signupPosition">${positionOptions()}</select></label><label>비밀번호 확인<input id="pw2" type="password"></label><div class="character-custom signup-custom"><div class="custom-layout"><div id="preview"></div><div class="custom-controls"><div class="custom-fields">${lookFields()}</div><div class="custom-footer"><label>프로필 사진<input type="file" accept="image/*" onchange="upload(event)"></label></div></div></div></div>`:''}<div class="row"><button onclick="${mode==='signup'?'register()':'login()'}">${mode==='signup'?'가입 신청':'로그인'}</button><button onclick="auth('${mode==='signup'?'login':'signup'}')">${mode==='signup'?'로그인으로':'회원가입'}</button></div></div></div>`;if(mode==='signup'){photo='';preview()}}async function hash(s){if(crypto.subtle){let b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('')}return null}async function idolEmail(name){return 'idol-'+(await hash(name.trim().toLowerCase())).slice(0,48)+'@example.com'}
 async function register(){const name=$('#name').value.trim(),pw=$('#pw').value;if(!name||pw.length<6)return alert('이름과 6자 이상 비밀번호를 입력하세요.');if(pw!==$('#pw2').value)return alert('비밀번호가 일치하지 않습니다.');const profile={character_name:name,stage_name:$('#stageName').value.trim(),idol_position:normalizePosition($('#signupPosition')?.value),appearance:look(),profile_image:photo||null,bio:''};try{const {data,error}=await sb.auth.signUp({email:await idolEmail(name),password:pw});if(error)throw error;if(!data.session)throw Error('가입 세션이 없습니다. 이메일 인증 설정을 확인하세요.');const {error:e}=await sb.from('idol_profiles').insert({...profile,id:data.user.id});if(e)throw e;await loadAccount(data.user);}catch(e){alert(e.message);await sb.auth.signOut({scope:'local'});}}
 async function login(){try{const {data,error}=await sb.auth.signInWithPassword({email:await idolEmail($('#name').value),password:$('#pw').value});if(error)throw error;await loadAccount(data.user);}catch(e){alert(e.message)}}
@@ -249,9 +249,9 @@ async function loadCharacterDirectory(){
  characterDirectoryData=data;
  renderCharacterDirectory(el,data);
 }
-async function saveProfile(){const appearance=look(),profile_image=photo||null;const {error}=await sb.from('idol_profiles').update({appearance,profile_image,stage_name:$('#stageName').value.trim()}).eq('id',me.id);if(error)return alert(error.message);me.look=appearance;me.photo=profile_image;me.stageName=$('#stageName').value.trim();stageNames.set(me.name,me.stageName);save();go('home')}
+async function saveProfile(){const appearance=look(),profile_image=photo||null;const {error}=await sb.from('idol_profiles').update({appearance,profile_image,stage_name:$('#stageName').value.trim()}).eq('id',me.id);if(error)return alert(error.message);me.look=appearance;me.photo=profile_image;if(avatarOwner===me.id)cacheAvatar(me.id,profile_image);me.stageName=$('#stageName').value.trim();stageNames.set(me.name,me.stageName);save();go('home')}
 async function boot(){try{const {data,error}=await deadline(()=>sb.auth.getSession(),12000);if(error)throw error;if(data.session)await loadAccount(data.session.user);else auth()}catch(e){auth();alert(e.message)}}
-const actions=[['보컬 연습','VOCAL'],['댄스 연습','DANCE'],['랩 연습','RAP'],['표정 연습','CHARM'],['예능 연습','SENSE'],['작곡','PRODUCE'],['개인 스케줄','cash'],['휴식','rest'],['비게퍼','ship']];let groupData={groups:[],members:[],votes:[]},groupBusy=false;function group(){return groupData.groups.find(g=>g.members.includes(me.id))}function members(g){return g?groupData.members:[]}function navigate21(p){if(p==='group')return go('group');const targets={city:'placezone',group:'homegroup',studio:'albumzone',live:'concertzone'};if(!targets[p])return go(p);if(page!=='home')go('home');requestAnimationFrame(()=>document.getElementById(targets[p])?.scrollIntoView({behavior:'smooth',block:'start'}));}function go(p){inboxCapture();if(p!=='home')clearVotePopup();page=p;render();inboxBadges();inboxRequest(0);refreshFoundingPopup().catch(()=>{});if(p==='more'){loadWardrobe();loadCharacterDirectory();}if(p==='career')loadCareer();if(p==='fandom'){loadShips();loadFandom();}if(p==='home'||p==='feed')loadFeed();if(p==='group')loadGroups();if(p==='home'){loadChat(true);loadGroups();loadAlbums();loadConcerts();loadPlaces();dailyRefresh(false)}}function render(){if(!me)return auth();document.body.classList.add('logged');$('#head').textContent=displayName(me.name)+' · '+money(me.cash);$('#nav').classList.remove('hidden');$('#nav').innerHTML=[['home','홈'],['feed','피드'],['fandom','팬덤'],['boble','보블'],['more','캐릭터'],...(me.role==='ADMIN'?[['admin','관리자']]:[])].map(([k,t])=>`<button class="${page===k?'active':''}" onclick="navigate21('${k}')">${t}${k==='home'?inboxBadge('chat'):k==='feed'?inboxBadge('feed'):''}</button>`).join('');let g=group(),html='';if(page==='boble'){renderBoble();return;}if(page==='admin'){if(me.role!=='ADMIN')return go('home');$('#app').innerHTML='<div class="admin-dashboard"><div class="admin-column"><div class="card"><h2>회원 관리</h2><div id="adminlist">불러오는 중...</div></div><div class="card"><h2>테스트 기록 초기화</h2><p class="muted">삭제 후 복구할 수 없습니다. 운영 시작 전 사용하세요.</p><div class="reset-grid"><button onclick="resetRecords(\'chat\')">대화방 기록 삭제</button><button onclick="resetRecords(\'feed\')">피드 기록 삭제</button><button onclick="resetRecords(\'meetings\')">그룹 회의 삭제</button><button onclick="resetRecords(\'group\')">그룹 삭제 및 재생성</button><button class="reset-all" onclick="resetRecords(\'all\')">위 기록 전체 초기화</button></div><p id="resetStatus" role="status"></p></div><div class="card"><h2>활동 밸런스</h2><div id="balancePanel"></div></div></div><div class="admin-column"><div class="card"><h2>운영 모드</h2><div id="modePanel"></div></div><div class="card"><h2>운영 관리</h2><div id="adminconsole">불러오는 중...</div></div><div class="card ai-memory-card"><h2>AI 장기기억 노트</h2><div id="aiMemoryPanel">불러오는 중...</div></div><div class="card"><h2>AI 말투 설정</h2><div id="aiStylePanel"></div></div><div class="card"><h2>랜덤 지문 관리</h2><div id="lineadmin"></div></div></div></div>';loadModePanel();loadAdmin();loadAdminConsole();initLines();loadBalance();initAIStyle();loadAIMemory();return;}if(page==='home')html=`<div class="dash-title"><div><div class="eyebrow">ARTIST / OVERVIEW</div><h1>${esc(displayName(me.name))} <span id="groupHeading" class="muted">${esc(g?.name||'연습생')}</span></h1></div><button onclick="go('more')">프로필 편집 ↗</button></div><div class="metrics">${[['행동력',me.ap+'/100'],['체력',me.hp+'/100'],['스트레스',me.stress+'/100'],['보유 자금',money(me.cash)],['개인 팬덤',me.fans+'명'],['인기',me.popularity??0],['화제성',me.buzz??0],['아이돌 등급',idolRank()],['공개 활동',me.careerActions??0]].map(([k,v])=>`<div class="metric"><span class="muted">${k}</span><b>${v}</b></div>`).join('')}</div><div class="card"><div class="row" style="justify-content:space-between"><span id="dailyStatus">자연 회복 시간 확인 중</span><button id="attendanceBtn" onclick="dailyRefresh(true)" disabled>출석 확인 중</button><button onclick="dailyRefresh(false)">상태 갱신</button></div></div><div class="social-desk"><section class="artist-side"><div class="card"><div class="row" style="justify-content:space-between"><h3>STUDIO <span class="muted">· 현재 위치</span></h3><span class="tag" id="locationlabel">대기 중</span></div><div id="currentScene">${scene([me])}</div><div class="row" style="justify-content:space-between;margin-top:10px"><span class="muted">캐릭터에 마우스를 올려 프로필 확인</span></div></div><div class="card"><h3>능력치</h3>${stats.map(k=>`<div class="statline"><span>${labelKo(k)}</span><div class="bar"><i style="width:${Math.min(100,me.stats[k])}%"></i></div><b>${me.stats[k]}</b></div>`).join('')}</div><div class="card"><h3>소지품 / 상점</h3><div id="cityinventory"></div></div></section><section class="social-center">${chatPanel()}</section><aside class="activity-side"><div class="card"><h3>QUICK ACTION <span class="muted">· 활동 선택</span></h3><div class="quick">${actions.map(([a],i)=>`<button onclick="actionForm(${i});document.getElementById('actionform').scrollIntoView({block:'nearest'})">${a} ↗</button>`).join('')}</div></div><div id="actionform"></div><div class="card"><h3>현재 앨범 순위</h3><div id="homeAlbumChart">불러오는 중...</div></div></aside></div><div class="home-divider" role="separator"></div><div class="management-grid"><div id="concertzone" class="card">공연 불러오는 중...</div><section class="home-group-column"><div id="homegroup">${groupPanel(g)}</div><div id="albumzone" class="card">앨범 불러오는 중...</div></section></div>`;
+const actions=[['보컬 연습','VOCAL'],['댄스 연습','DANCE'],['랩 연습','RAP'],['표정 연습','CHARM'],['예능 연습','SENSE'],['작곡','PRODUCE'],['개인 스케줄','cash'],['휴식','rest'],['비게퍼','ship']];let groupData={groups:[],members:[],votes:[]},groupBusy=false;function group(){return groupData.groups.find(g=>g.members.includes(me.id))}function members(g){return g?groupData.members:[]}function navigate21(p){if(p==='group')return go('group');const targets={city:'placezone',group:'homegroup',studio:'albumzone',live:'concertzone'};if(!targets[p])return go(p);if(page!=='home')go('home');requestAnimationFrame(()=>document.getElementById(targets[p])?.scrollIntoView({behavior:'smooth',block:'start'}));}function go(p){inboxCapture();if(p!=='home')clearVotePopup();page=p;readFailureAt=0;readFailureKey='';connectionStatus();render();inboxBadges();inboxActive().forEach(inboxReveal);inboxRequest(0);if(Date.now()-lastFoundingRead>15000)refreshFoundingPopup().catch(()=>{});if(p==='more'){loadWardrobe();loadCharacterDirectory();}if(p==='career')loadCareer();if(p==='fandom'){loadShips();loadFandom();}if(p==='group')loadGroups();if(p==='home'){loadGroups();loadAlbums();loadConcerts();loadPlaces();dailyRefresh(false)}}function render(){if(!me)return auth();document.body.classList.add('logged');$('#head').textContent=displayName(me.name)+' · '+money(me.cash);$('#nav').classList.remove('hidden');$('#nav').innerHTML=[['home','홈'],['feed','피드'],['fandom','팬덤'],['boble','보블'],['more','캐릭터'],...(me.role==='ADMIN'?[['admin','관리자']]:[])].map(([k,t])=>`<button class="${page===k?'active':''}" onclick="navigate21('${k}')">${t}${k==='home'?inboxBadge('chat'):k==='feed'?inboxBadge('feed'):''}</button>`).join('');let g=group(),html='';if(page==='boble'){renderBoble();return;}if(page==='admin'){if(me.role!=='ADMIN')return go('home');$('#app').innerHTML='<div class="admin-dashboard"><div class="admin-column"><div class="card"><h2>회원 관리</h2><div id="adminlist">불러오는 중...</div></div><div class="card"><h2>테스트 기록 초기화</h2><p class="muted">삭제 후 복구할 수 없습니다. 운영 시작 전 사용하세요.</p><div class="reset-grid"><button onclick="resetRecords(\'chat\')">대화방 기록 삭제</button><button onclick="resetRecords(\'feed\')">피드 기록 삭제</button><button onclick="resetRecords(\'meetings\')">그룹 회의 삭제</button><button onclick="resetRecords(\'group\')">그룹 삭제 및 재생성</button><button class="reset-all" onclick="resetRecords(\'all\')">위 기록 전체 초기화</button></div><p id="resetStatus" role="status"></p></div><div class="card"><h2>활동 밸런스</h2><div id="balancePanel"></div></div></div><div class="admin-column"><div class="card"><h2>운영 모드</h2><div id="modePanel"></div></div><div class="card"><h2>운영 관리</h2><div id="adminconsole">불러오는 중...</div></div><div class="card ai-memory-card"><h2>AI 장기기억 노트</h2><div id="aiMemoryPanel">불러오는 중...</div></div><div class="card"><h2>AI 말투 설정</h2><div id="aiStylePanel"></div></div><div class="card"><h2>랜덤 지문 관리</h2><div id="lineadmin"></div></div></div></div>';loadModePanel();loadAdmin();loadAdminConsole();initLines();loadBalance();initAIStyle();loadAIMemory();return;}if(page==='home')html=`<div class="dash-title"><div><div class="eyebrow">ARTIST / OVERVIEW</div><h1>${esc(displayName(me.name))} <span id="groupHeading" class="muted">${esc(g?.name||'연습생')}</span></h1></div><button onclick="go('more')">프로필 편집 ↗</button></div><div class="metrics">${[['행동력',me.ap+'/100'],['체력',me.hp+'/100'],['스트레스',me.stress+'/100'],['보유 자금',money(me.cash)],['개인 팬덤',me.fans+'명'],['인기',me.popularity??0],['화제성',me.buzz??0],['아이돌 등급',idolRank()],['공개 활동',me.careerActions??0]].map(([k,v])=>`<div class="metric"><span class="muted">${k}</span><b>${v}</b></div>`).join('')}</div><div class="card"><div class="row" style="justify-content:space-between"><span id="dailyStatus">자연 회복 시간 확인 중</span><button id="attendanceBtn" onclick="dailyRefresh(true)" disabled>출석 확인 중</button><button onclick="dailyRefresh(false)">상태 갱신</button></div></div><div class="social-desk"><section class="artist-side"><div class="card"><div class="row" style="justify-content:space-between"><h3>STUDIO <span class="muted">· 현재 위치</span></h3><span class="tag" id="locationlabel">대기 중</span></div><div id="currentScene">${scene([me])}</div><div class="row" style="justify-content:space-between;margin-top:10px"><span class="muted">캐릭터에 마우스를 올려 프로필 확인</span></div></div><div class="card"><h3>능력치</h3>${stats.map(k=>`<div class="statline"><span>${labelKo(k)}</span><div class="bar"><i style="width:${Math.min(100,me.stats[k])}%"></i></div><b>${me.stats[k]}</b></div>`).join('')}</div><div class="card"><h3>소지품 / 상점</h3><div id="cityinventory"></div></div></section><section class="social-center">${chatPanel()}</section><aside class="activity-side"><div class="card"><h3>QUICK ACTION <span class="muted">· 활동 선택</span></h3><div class="quick">${actions.map(([a],i)=>`<button onclick="actionForm(${i});document.getElementById('actionform').scrollIntoView({block:'nearest'})">${a} ↗</button>`).join('')}</div></div><div id="actionform"></div><div class="card"><h3>현재 앨범 순위</h3><div id="homeAlbumChart">불러오는 중...</div></div></aside></div><div class="home-divider" role="separator"></div><div class="management-grid"><div id="concertzone" class="card">공연 불러오는 중...</div><section class="home-group-column"><div id="homegroup">${groupPanel(g)}</div><div id="albumzone" class="card">앨범 불러오는 중...</div></section></div>`;
 if(page==='group')html=`<div id="homegroup">${groupPanel(g)}</div><div id="albumzone" class="card">앨범 불러오는 중...</div>`;if(page==='action')html=`<div class="card"><h2>오늘의 활동</h2><div class="grid">${actions.map(([a],i)=>`<button onclick="actionForm(${i})">${a}</button>`).join('')}</div></div><div id="actionform"></div>`;
 if(page==='feed')html=`<div class="card"><div class="row" style="justify-content:space-between"><h2>전체 캐입 피드</h2><button onclick="loadFeed()">새로고침</button></div><p class="muted">승인된 모든 참여자에게 공개되는 활동 기록입니다.</p><div id="publicfeed" class="chat-log">불러오는 중...</div><button id="feedmore" class="hidden" onclick="loadFeed(true)">이전 기록 더 보기</button></div>`;
 if(page==='fandom')html=`<div class="card"><h2>★ 커플링 차트</h2><div id="shipchart">불러오는 중...</div><button onclick="loadShips()">새로고침</button></div><div class="card"><h2>FAN WORLD</h2><button onclick="loadFandom()">새로고침</button><div id="fanworld">불러오는 중...</div></div>`;
@@ -428,8 +428,41 @@ async function saveAIMemory(){
  }catch(e){if(status.isConnected)status.textContent='저장 실패: '+(e.message||'다시 시도해주세요.');}
  finally{aiMemoryBusy=false;if(box.isConnected)box.readOnly=false;updateAIMemoryCount();if(!panel.isConnected&&me?.role==='ADMIN'&&$('#aiMemoryPanel'))loadAIMemory();}
 }
-async function loadAIStyle(){const seq=++aiStyleSeq,cat=$('#aiStyleCategory')?.value,el=$('#aiStyleFields');if(!el||!cat)return;el.textContent='불러오는 중';const {data,error}=await readRPC('idol_ai_style',{p_category:cat});if(seq!==aiStyleSeq||!el.isConnected)return;if(error){panelRetry(el,error,loadAIStyle);return;}const d=data||{};el.innerHTML=`<label>기본 지시사항<textarea id="aisInstruction" maxlength="2000" rows="3"></textarea></label><label>좋은 예시 (한 줄에 하나)<textarea id="aisGood" maxlength="20000" rows="5"></textarea></label><label>나쁜 예시 (한 줄에 하나)<textarea id="aisBad" maxlength="20000" rows="4"></textarea></label><label>피할 표현 (한 줄에 하나)<textarea id="aisAvoid" maxlength="1000" rows="2"></textarea></label>${['boble','ship','cash','group','concert'].includes(cat)?'<label>팬 반응 개수 <input id="aisCount" type="number" min="1" max="5" style="width:60px"></label>':''}<div class="row"><button onclick="saveAIStyle(false)">저장</button><button onclick="saveAIStyle(true)">기본값 복원</button></div><p id="aisStatus" role="status"></p>`;for(const [id,k] of [['aisInstruction','instruction'],['aisGood','good'],['aisBad','bad'],['aisAvoid','avoid']])$('#'+id).value=d[k]||'';if($('#aisCount'))$('#aisCount').value=d.count|| (cat==='boble'?3:2);}
-async function saveAIStyle(reset){const cat=$('#aiStyleCategory').value,el=$('#aisStatus');if(reset&&!confirm('이 분류의 설정을 초기화할까요?'))return;const d={instruction:$('#aisInstruction').value,good:$('#aisGood').value,bad:$('#aisBad').value,avoid:$('#aisAvoid').value,count:$('#aisCount')?Number($('#aisCount').value):null};if(d.count!==null&&(!Number.isInteger(d.count)||d.count<1||d.count>5))return alert('반응 개수는 1~5');const {error}=await sb.rpc('idol_ai_style',{p_category:cat,p_op:reset?'reset':'save',p_settings:d});if(error){if(el.isConnected)el.textContent=error.message;return;}if($('#aiStyleCategory')?.value!==cat)return;await loadAIStyle();if($('#aisStatus'))$('#aisStatus').textContent=reset?'기본값 복원 완료':'저장 완료';}
+let aiStyleSaving=false;
+function aiStyleDefaultCount(cat){return cat==='boble'?3:2}
+function applyAIStyleFields(cat,d){
+ for(const [id,k] of [['aisInstruction','instruction'],['aisGood','good'],['aisBad','bad'],['aisAvoid','avoid']]){const el=$('#'+id);if(el)el.value=String(d[k]||'');}
+ if($('#aisCount'))$('#aisCount').value=Number(d.count)||aiStyleDefaultCount(cat);
+ const custom=Boolean(String(d.instruction||'').trim()||String(d.good||'').trim()||String(d.bad||'').trim()||String(d.avoid||'').trim());
+ const note=$('#aisApplied');if(note)note.textContent=custom?'저장된 관리자 말투 사용 · 새 AI 생성부터 반영':'기본 말투 사용 중';
+}
+async function loadAIStyle(){
+ const seq=++aiStyleSeq,cat=$('#aiStyleCategory')?.value,el=$('#aiStyleFields');if(!el||!cat)return;
+ el.textContent='불러오는 중';const {data,error}=await readRPC('idol_ai_style',{p_category:cat});if(seq!==aiStyleSeq||!el.isConnected)return;if(error){panelRetry(el,error,loadAIStyle);return;}
+ el.innerHTML=`<p id="aisApplied" class="ai-style-info"></p><label>기본 지시사항<textarea id="aisInstruction" maxlength="2000" rows="3"></textarea></label><label>좋은 예시 (한 줄에 하나)<textarea id="aisGood" maxlength="20000" rows="5"></textarea></label><label>나쁜 예시 (한 줄에 하나)<textarea id="aisBad" maxlength="20000" rows="4"></textarea></label><label>피할 표현 (한 줄에 하나)<textarea id="aisAvoid" maxlength="1000" rows="2"></textarea></label>${['boble','ship','cash','group','concert'].includes(cat)?'<label>팬 반응 개수 <input id="aisCount" type="number" min="1" max="5" style="width:60px"></label>':''}<div class="row"><button id="aisSave" onclick="saveAIStyle(false)">저장</button><button id="aisReset" onclick="saveAIStyle(true)">기본값 복원</button></div><p id="aisStatus" role="status"></p><p class="ai-style-info">저장 이후의 새로운 반응에만 적용됩니다. 기존에 생성된 반응은 변경하지 않습니다.</p>`;
+ applyAIStyleFields(cat,data||{});
+}
+async function saveAIStyle(reset){
+ if(aiStyleSaving||me?.role!=='ADMIN')return;
+ const cat=$('#aiStyleCategory')?.value,el=$('#aisStatus'),fields=$('#aiStyleFields');if(!cat||!el||!fields)return;
+ if(reset&&!confirm('이 분류의 설정을 초기화할까요?'))return;
+ const d={instruction:$('#aisInstruction').value,good:$('#aisGood').value,bad:$('#aisBad').value,avoid:$('#aisAvoid').value,count:$('#aisCount')?Number($('#aisCount').value):null};
+ if(d.count!==null&&(!Number.isInteger(d.count)||d.count<1||d.count>5))return alert('반응 개수는 1~5');
+ const owner=me.id,controls=[...fields.querySelectorAll('textarea,input,button')],category=$('#aiStyleCategory');
+ aiStyleSaving=true;controls.forEach(x=>x.disabled=true);if(category)category.disabled=true;el.textContent='서버에 저장 중…';
+ try{
+  const {data,error}=await deadline(signal=>sdkRead(sb.rpc('idol_ai_style',{p_category:cat,p_op:reset?'reset':'save',p_settings:d}),signal),18000);
+  if(error)throw error;
+  if(me?.id!==owner||!el.isConnected||$('#aiStyleCategory')?.value!==cat)return;
+  if(!data||typeof data!=='object'||Array.isArray(data))throw Error('저장 응답을 확인하지 못했습니다.');
+  if(!reset&&['instruction','good','bad','avoid'].some(k=>String(data[k]||'')!==String(d[k]||'')))throw Error('저장된 내용이 입력과 일치하지 않습니다.');
+  if(!reset&&d.count!==null&&Number(data.count)!==d.count)throw Error('저장된 반응 개수가 일치하지 않습니다.');
+  applyAIStyleFields(cat,data);
+  el.textContent=reset?'기본값 복원 완료':'서버 저장 확인 완료 · 새 반응부터 적용';
+ }catch(e){if(el.isConnected)el.textContent='저장 실패: '+(e.message||'다시 시도해주세요.');}
+ finally{aiStyleSaving=false;controls.forEach(x=>{if(x.isConnected)x.disabled=false;});if(category?.isConnected)category.disabled=false;}
+}
+
 
 var testMode=false,modeFetched=0,modePending=null,modeKnown=false;
 async function refreshTestMode(force=false){if(!force&&modeKnown&&Date.now()-modeFetched<30000)return testMode;if(modePending)return modePending;const job=readRPC('idol_test_mode').then(({data,error})=>{if(!error){testMode=data===true;modeKnown=true;modeFetched=Date.now();}else modeKnown=false;return testMode;}).finally(()=>{if(modePending===job)modePending=null;});modePending=job;return job;}
@@ -441,7 +474,7 @@ let inboxOwner=null,inboxState={},inboxFlight=null,inboxQueued=false,inboxTimer=
 function inboxNewState(){return {cursor:null,pos:null,unread:0,notify:null,start:null,limit:140,rows:[],older:false,more:false,divider:null,skipReadUntil:0}}
 function inboxEnsure(){
  const id=me?.id||null;if(id===inboxOwner)return;
- inboxOwner=id;inboxState=Object.fromEntries(inboxStreams.map(k=>[k,inboxNewState()]));inboxFounding=null;foundingFetch=null;
+ inboxOwner=id;clearInboxAvatars();avatarOwner=id;inboxState=Object.fromEntries(inboxStreams.map(k=>[k,inboxNewState()]));inboxFounding=null;foundingFetch=null;
  const popup=$('#foundingVotePopup');if(popup)popup.remove();
  if(!id)return;
  try{const d=JSON.parse(localStorage.getItem('yenter-inbox-v1:'+id)||'{}');for(const k of inboxStreams){const saved=d[k]||{};inboxState[k].cursor=Number.isSafeInteger(saved.cursor)?saved.cursor:null;inboxState[k].pos=saved.pos||null;}inboxSound=d.sound!==false;}catch{inboxSound=true;}
@@ -473,9 +506,51 @@ let inboxScrollFrame=0;
 function inboxOnScroll(){if(inboxScrollFrame)return;inboxScrollFrame=requestAnimationFrame(()=>{inboxScrollFrame=0;if(!me)return;inboxEnsure();inboxActive().forEach(inboxObserve);});}
 window.addEventListener('scroll',inboxOnScroll,{passive:true});window.addEventListener('resize',inboxOnScroll,{passive:true});
 function inboxCapture(){if(!me)return;inboxEnsure();for(const k of inboxActive()){const el=inboxElement(k),pos=inboxAnchor(el);if(pos&&inboxVisible(el))inboxState[k].pos=pos;}inboxSave();}
+const inboxAvatars=new Map();let avatarOwner=null,avatarJob=null;const AVATAR_TTL=300000;
+function clearInboxAvatars(){for(const v of inboxAvatars.values())if(v.url?.startsWith('blob:'))URL.revokeObjectURL(v.url);inboxAvatars.clear();avatarJob=null;}
+function avatarURL(raw){
+ if(typeof raw!=='string')return '';
+ if(/^https:\/\//i.test(raw))return raw;
+ const m=raw.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/i);
+ if(!m)return '';
+ try{const bytes=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0));return URL.createObjectURL(new Blob([bytes],{type:m[1]}));}catch{return '';}
+}
+function cacheAvatar(id,raw){
+ const old=inboxAvatars.get(id);const url=avatarURL(raw);
+ inboxAvatars.set(id,{url,at:Date.now()});
+ if(old?.url?.startsWith('blob:'))URL.revokeObjectURL(old.url);
+}
+function chatAvatarMarkup(m){
+ if(m.user_id){const url=inboxAvatars.get(m.user_id)?.url||'';return '<img class="chat-avatar" data-avatar-id="'+esc(m.user_id)+'" '+(url?'src="'+esc(url)+'"':'hidden')+' alt="">';}
+ // Old SQL remains usable during deployment.
+ return m.profile_image&&/^(data:image\/(png|jpeg|webp|gif);base64,|https:\/\/)/i.test(m.profile_image)?'<img class="chat-avatar" src="'+esc(m.profile_image)+'" alt="">':'';
+}
+function paintInboxAvatars(){
+ if(!me||!document.querySelector('#chatlog'))return;
+ document.querySelectorAll('#chatlog [data-avatar-id]').forEach(el=>{
+  const v=inboxAvatars.get(el.dataset.avatarId);if(!v)return;
+  if(v.url){if(el.getAttribute('src')!==v.url)el.setAttribute('src',v.url);el.hidden=false;}else{el.removeAttribute('src');el.hidden=true;}
+ });
+}
+async function loadInboxAvatars(){
+ const owner=me?.id;if(!owner)return;
+ if(avatarOwner!==owner){clearInboxAvatars();avatarOwner=owner;}
+ if(me.photo&&!inboxAvatars.has(owner))cacheAvatar(owner,me.photo);
+ paintInboxAvatars();
+ const ids=[...new Set([...document.querySelectorAll('#chatlog [data-avatar-id]')].map(el=>el.dataset.avatarId))].filter(id=>/^[0-9a-f-]{36}$/i.test(id)&&Date.now()-(inboxAvatars.get(id)?.at||0)>AVATAR_TTL);
+ if(!ids.length||avatarJob)return;
+ const job=(async()=>{for(let i=0;i<ids.length;i+=4){
+  const batch=ids.slice(i,i+4);const {data,error}=await readRPC('idol_chat_avatars',{p_ids:batch});
+  if(me?.id!==owner||avatarOwner!==owner)return;
+  if(error){for(const id of batch){const old=inboxAvatars.get(id);inboxAvatars.set(id,{url:old?.url||'',at:Date.now()-AVATAR_TTL+60000});}return;}
+  for(const id of batch)cacheAvatar(id,data?.[id]||null);
+  paintInboxAvatars();
+ }})();
+ avatarJob=job;try{await job;}finally{if(avatarJob===job)avatarJob=null;}
+}
 function inboxMarkup(m){
  const stamp=esc(new Date(m.created_at).toLocaleString('ko-KR'));
- if(m.kind==='chat')return '<div class="chat-msg '+(m.mine?'mine':'')+'">'+(m.profile_image&&/^(data:image\/(png|jpeg|webp|gif);base64,|https:\/\/)/i.test(m.profile_image)?'<img class="chat-avatar" src="'+esc(m.profile_image)+'" alt="">':'')+'<b>'+esc(displayName(m.character_name))+'</b> <span class="muted">'+stamp+'</span><p>'+esc(m.body)+'</p></div>';
+ if(m.kind==='chat')return '<div class="chat-msg '+(m.mine?'mine':'')+'">'+chatAvatarMarkup(m)+'<b>'+esc(displayName(m.character_name))+'</b> <span class="muted">'+stamp+'</span><p>'+esc(m.body)+'</p></div>';
  if(m.boble_target)return '<article class="chat-event feed-bubble boble-feed-notice"><b>✦ 보블</b> <small>'+stamp+'</small><p>'+esc(displayName(m.character_name||m.title))+'님이 보블을 보냈어요!</p><button type="button" data-member="'+esc(m.boble_target)+'" onclick="openBobleMember(this.dataset.member)">보블 보기 ↗</button></article>';
  if(m.kind==='reaction'||m.kind==='fic')return '<article class="chat-event feed-bubble"><b>✦ '+esc(m.kind==='fic'?'팬 창작':m.label+' · '+m.title)+'</b> <small>'+stamp+'</small><p style="white-space:pre-wrap">'+esc(m.body)+'</p></article>';
  return '<article id="feed-'+esc(m.id)+'" class="chat-event chat-msg feed-bubble"><div class="event-label">✦ '+esc(m.action==='item'?'장소 조사':actions.find(a=>a[1]===m.action)?.[0]||labelKo(m.action))+'</div><b>'+esc(displayName(m.character_name))+'</b> <small>'+stamp+'</small><p>'+esc(m.rp||'')+'</p><div class="event-result" style="white-space:pre-wrap">'+esc(m.result||'')+' · D100 '+esc(m.roll??'—')+'<br>'+esc(labelKo(m.delta||''))+'</div>'+(m.ai&&['cash','ship'].includes(m.action)?'<div class="ai-output">'+esc(m.ai)+'</div>':'')+'</article>';
@@ -490,7 +565,7 @@ function inboxRestoreInitial(k,el){
 }
 function inboxReveal(k){
  const el=inboxElement(k),s=inboxState[k];if(!el||!s)return;
- if(!el.dataset.inboxReady&&s.cached)inboxRender(k,s.cached,el);
+ if(!el.dataset.inboxReady&&s.cached)inboxRender(k,s.cached,el);if(k!=='feed')loadInboxAvatars().catch(()=>{});
  requestAnimationFrame(()=>{if(inboxElement(k)===el)inboxRestoreInitial(k,el);});
 }
 function inboxRender(k,data,el){
@@ -581,9 +656,9 @@ async function inboxRefresh(){
     try{inboxRender(k,d,els[k]);}catch(e){renderFailed=true;inboxError(k,els[k],e);}
    }else if(els[k]&&inboxElement(k))inboxQueued=true;
   }
-  inboxSave();inboxBadges();if(ping)inboxPlay();
+  inboxSave();inboxBadges();if(ping)inboxPlay();loadInboxAvatars().catch(()=>{});
   if($('#chatstatus')&&!renderFailed)$('#chatstatus').textContent='전체 참여자 · Ctrl+Enter 전송';
- }catch(e){if(me?.id===owner){for(const k of active){const el=inboxElement(k);if(el)inboxError(k,el,e);}}}})();
+ }catch(e){if(me?.id===owner&&e?.code!=='CANCELLED'){for(const k of active){const el=inboxElement(k);if(el&&el===els[k])inboxError(k,el,e);}}}})();
  inboxFlight=task;try{await task;}finally{if(inboxFlight===task)inboxFlight=null;if(inboxQueued){inboxQueued=false;inboxRequest(50);}}
 }
 
@@ -622,13 +697,29 @@ async function loadFounding(op='state',value=null,fromPopup=false){
   stablePanel(el,'<h3>그룹 창설 · '+(d.phase==='suggest'?'이름 추천':'투표')+'</h3>'+(d.phase==='suggest'?'<input id="foundName" maxlength="30" placeholder="그룹 이름"><button onclick="loadFounding(\'suggest\',$(\'#foundName\').value)">추천 / 수정</button>':'')+d.candidates.map(c=>'<p>'+esc(c.name)+' · '+c.votes+'표 '+(d.phase==='vote'?(d.my_vote?d.my_vote===c.id?'✓ 투표 완료':'':'<button data-candidate="'+esc(c.id)+'" onclick="loadFounding(\'vote\',this.dataset.candidate)">투표</button>'):'')+'</p>').join('')+(me.role==='ADMIN'?'<button onclick="loadFounding(\''+(d.phase==='suggest'?'start':'finish')+'\')">'+(d.phase==='suggest'?'추천 마감 및 투표 시작':'투표 마감')+'</button>':''),['foundName']);
  }catch(e){if(fromPopup)throw e;if(op!=='state')alert(e.message);else if($('#founding'))panelRetry($('#founding'),e,()=>loadFounding());}finally{if(op!=='state')foundingBusy=false;}
 }
-setInterval(()=>{if(!me||document.hidden)return;const pending=inboxActive().some(k=>{const e=inboxElement(k);return e&&!e.dataset.inboxReady;});if(pending||!idolLive)inboxRefresh();if(!idolLive)refreshFoundingPopup().catch(()=>{});},15000);
+setInterval(()=>{if(!me||document.hidden)return;const pending=inboxActive().some(k=>{const e=inboxElement(k);return e&&!e.dataset.inboxReady;});if((pending||!idolLive)&&Date.now()-lastInboxRead>25000)inboxRefresh();if(!idolLive&&Date.now()-lastFoundingRead>45000)refreshFoundingPopup().catch(()=>{});},15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me){inboxRequest(0);refreshFoundingPopup().catch(()=>{});}});
 
 // Read requests must settle even if the SDK waits for an authentication lock.
 const readPending=new Map();
-const READ_DEADLINE=10000;
-let readFailureAt=0,readFailureMessage='';
+const READ_DEADLINE=18000;
+let readFailureAt=0,readFailureMessage='',readFailureKey='',readFailurePage='';
+const readQueue=[];let activeReads=0;
+const readLabels={idol_inbox_snapshot:'대화·피드',idol_group_state:'그룹',idol_album_state:'앨범',idol_concert_state:'콘서트',idol_get_stats:'능력치',idol_character_directory:'멤버 능력치',idol_wardrobe_command:'의상 상점',idol_boble_read:'보블',idol_ai_memory_admin:'AI 장기기억',idol_ai_style:'AI 말투 설정',idol_ship_command:'커플링 차트',idol_fandom_state:'팬덤',idol_item_command:'장소·아이템',idol_admin_console:'운영 관리',idol_line_admin:'랜덤 지문',idol_balance_admin:'밸런스',idol_fic_feed:'팬 창작',idol_career:'캐릭터 기록',idol_public_reactions:'공개 반응'};
+const quietReads=new Set(['idol_stage_names','idol_founding_status','idol_test_mode','idol_chat_avatars','idol_ai_read','idol_ai_usage_state','idol_fic_used']);
+function readSlot(work,priority=1){
+ return new Promise(resolve=>{
+  readQueue.push({work,priority,resolve,inserted:Date.now()});
+  pumpReads();
+ });
+}
+function pumpReads(){
+ while(activeReads<3&&readQueue.length){
+  readQueue.sort((a,b)=>a.priority-b.priority||a.inserted-b.inserted);
+  const entry=readQueue.shift();activeReads++;
+  Promise.resolve().then(entry.work).then(entry.resolve,e=>entry.resolve({data:null,error:{message:e?.message||'조회 실패',code:'READ_FAILED'}})).finally(()=>{activeReads--;pumpReads();});
+ }
+}
 function readSession(){
  try {
   const stored=JSON.parse(localStorage.getItem(IDOL_AUTH_KEY)||'null');
@@ -656,8 +747,22 @@ async function sameOriginRead(path,method,body,signal,session){
 function trackedRead(key,work){
  const owner=me?.id||readSession()?.user?.id||'session',id=owner+':'+key;
  if(readPending.has(id))return readPending.get(id);
- const job=deadline(work).then(result=>{
-  if(result.error){readFailureAt=Date.now();readFailureMessage=result.error.message||'조회 실패';connectionStatus();}else if(Date.now()-readFailureAt>1200){readFailureAt=0;connectionStatus();}
+ const requestPage=page,name=key.startsWith('rpc:')?key.split(':')[1]:'profiles';
+ const priority=['profiles','idol_get_stats','idol_inbox_snapshot','idol_boble_read'].includes(name)?0:quietReads.has(name)?2:1;
+ const job=readSlot(()=>{
+  const current=me?.id||readSession()?.user?.id||'session';
+  if(owner!=='session'&&current!=='session'&&current!==owner)return {data:null,error:{message:'계정이 변경되었습니다.',code:'CANCELLED'}};
+  if(requestPage!==page&&name!=='profiles'&&name!=='idol_get_stats'&&!quietReads.has(name))return {data:null,error:{message:'화면이 변경되었습니다.',code:'CANCELLED'}};
+  if(navigator.onLine===false)return {data:null,error:{message:'인터넷 연결이 끊겼습니다.',code:'OFFLINE'}};
+  return deadline(work,name==='idol_chat_avatars'?25000:READ_DEADLINE);
+ },priority).then(result=>{
+  if(result.error&&result.error.code!=='CANCELLED'){
+   console.warn('Y ENTER 조회 실패:',name,result.error.code,result.error.message);
+   if(me?.id===owner&&requestPage===page&&!quietReads.has(name)){
+    readFailureAt=Date.now();readFailureKey=id;readFailurePage=page;
+    readFailureMessage=(readLabels[name]|| (name==='profiles'?'회원 정보':name))+' · '+result.error.message;connectionStatus();
+   }
+  }else if(readFailureKey===id){readFailureAt=0;readFailureKey='';connectionStatus();}
   return result;
  }).finally(()=>{if(readPending.get(id)===job)readPending.delete(id);});
  readPending.set(id,job);return job;
@@ -686,12 +791,12 @@ function readProfiles(target=null){
 }
 function connectionStatus(){
  const box=$('#connectionStatus');if(!box)return;
- if(!me||!readFailureAt){box.hidden=true;return;}
+ if(!me||!readFailureAt||readFailurePage!==page){box.hidden=true;return;}
  box.hidden=false;box.querySelector('span').textContent='조회 지연 · '+readFailureMessage;
 }
 function retryCurrentPage(){
  if(!me)return boot();
- readFailureAt=0;connectionStatus();
+ readFailureAt=0;readFailureKey='';connectionStatus();
  if(page==='home'){inboxRefresh();loadGroups();loadAlbums();loadConcerts();loadPlaces();dailyRefresh(false);}
  else if(page==='feed')inboxRefresh();
  else if(page==='fandom'){loadShips();loadFandom();}
@@ -719,7 +824,7 @@ function loadingWatch(){
   const t=el.textContent.trim();
   if(el.querySelector('.read-error, .inbox-entry, input, textarea, select, button')||!(/불러오는 중|조회 중/.test(t))||t.length>95){loadingSince.delete(el);continue;}
   if(!loadingSince.has(el)){loadingSince.set(el,Date.now());continue;}
-  if(Date.now()-loadingSince.get(el)>13000){panelRetry(el,'응답이 지연되고 있습니다.',retry);loadingSince.delete(el);}
+  if(Date.now()-loadingSince.get(el)>60000){panelRetry(el,'응답이 지연되고 있습니다.',retry);loadingSince.delete(el);}
  }
 }
 setInterval(loadingWatch,1500);
@@ -803,4 +908,6 @@ header b:after,nav:before{content:none!important;display:none!important}.authwra
 .ai-memory-actions button{padding:6px 10px!important;font-size:12px!important}
 #aiMemoryStatus{font-size:12px!important;color:#467e71;margin:5px 0 0!important}
 </style>
+<style>.chat-avatar[hidden]{display:none!important}</style>
+<style>.ai-style-info{font-size:11px!important;color:#6b6765;margin:6px 0!important;line-height:1.5}#aisStatus{font-size:12px!important;color:#467e71}</style>
 </html>

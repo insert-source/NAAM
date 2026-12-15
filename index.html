@@ -181,7 +181,7 @@ async function idolFlush(){
 }
 function idolSignal(k){idolDirty.add(k);if(!document.hidden&&!idolTimer)idolTimer=setTimeout(idolFlush,2500);}
 
-function idolConnect(){const owner=me?.id||null;if(owner===idolOwner)return;if(idolChannel)sb.removeChannel(idolChannel);idolOwner=owner;idolLive=false;idolChannel=null;if(!owner)return;idolChannel=sb.channel('idol-change-'+owner).on('postgres_changes',{event:'INSERT',schema:'public',table:'idol_change_signal'},e=>idolSignal(e.new.kind)).subscribe(status=>{if(idolOwner!==owner)return;idolLive=status==='SUBSCRIBED';if(idolLive&&Date.now()-lastInboxRead>15000)for(const k of ['chat','feed','group','album','boble'])idolSignal(k);});}
+function idolConnect(){const owner=me?.id||null;if(owner===idolOwner)return;if(idolChannel)sb.removeChannel(idolChannel);idolOwner=owner;idolLive=false;idolChannel=null;if(!owner)return;idolChannel=sb.channel('idol-change-'+owner).on('postgres_changes',{event:'INSERT',schema:'public',table:'idol_change_signal'},e=>idolSignal(e.new.kind)).subscribe(status=>{if(idolOwner!==owner)return;idolLive=status==='SUBSCRIBED';if(idolLive){idolSignal('event');if(Date.now()-lastInboxRead>15000)for(const k of ['chat','feed','group','album','boble'])idolSignal(k);}});}
 setInterval(idolConnect,2000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me){if(idolDirty.size&&!idolTimer)idolTimer=setTimeout(idolFlush,2500);if(Date.now()-lastInboxRead>60000)idolSignal('feed');}});
 // Safety refresh for missed events, without continuous polling.
 setInterval(()=>{if(!document.hidden&&me&&idolLive)idolSignal('feed')},300000);
@@ -1300,7 +1300,7 @@ const READ_DEADLINE=18000;
 let readFailureAt=0,readFailureMessage='',readFailureKey='',readFailurePage='';
 const readQueue=[];let activeReads=0;
 const readLabels={idol_inbox_snapshot:'대화·피드',idol_group_state:'그룹',idol_my_group_fame:'그룹 인기',idol_album_state:'앨범',idol_concert_state:'콘서트',idol_get_stats:'능력치',idol_character_directory:'멤버 능력치',idol_wardrobe_command:'의상 상점',idol_boble_read:'보블',idol_ai_memory_admin:'AI 장기기억',idol_ai_style:'AI 말투 설정',idol_ship_command:'커플링 차트',idol_fandom_state:'팬덤',idol_item_command:'장소·아이템',idol_admin_console:'운영 관리',idol_line_admin:'랜덤 지문',idol_balance_admin:'밸런스',idol_fic_feed:'팬 창작',idol_career:'캐릭터 기록',idol_public_reactions:'공개 반응'};
-const quietReads=new Set(['idol_event_manage','idol_concert_popup','idol_stage_names','idol_founding_status','idol_test_mode','idol_chat_avatars','idol_chat_avatars_cached','idol_ai_read','idol_my_group_fame','idol_album_reactions_read','idol_ai_usage_state','idol_fic_used']);
+const quietReads=new Set(['idol_news_pending_mine','idol_event_manage','idol_concert_popup','idol_stage_names','idol_founding_status','idol_test_mode','idol_chat_avatars','idol_chat_avatars_cached','idol_ai_read','idol_my_group_fame','idol_album_reactions_read','idol_ai_usage_state','idol_fic_used']);
 function readSlot(work,priority=1){
  return new Promise(resolve=>{
   readQueue.push({work,priority,resolve,inserted:Date.now()});
@@ -1428,7 +1428,7 @@ document.addEventListener('online',()=>{if(me&&!document.hidden)retryCurrentPage
 
 // ── 운영 이벤트 / 공연 결과 알림 ──
 let worldOwner=null,worldState={events:[],members:[]},worldFetch=null,worldQueued=false,worldLastRead=0,worldLoadError='';
-let newsReplySnooze=new Map(),newsReplySent=new Set();
+let newsReplySnooze=new Map(),newsReplySent=new Set(),newsPendingFetch=null,newsPendingLast=0;
 let worldDismissed=new Set(),worldAutoTried=new Set(),worldRunning=new Set(),worldErrors=new Map(),worldDrafts=new Map(),worldBusy=false;
 let concertPopupRows=[],concertPopupFetch=null,concertPopupLast=0,concertPopupSeen=new Set();
 function worldCloseDialog(d){if(d?.isConnected){if(d.open)d.close();d.remove();}}
@@ -1436,7 +1436,7 @@ function clearWorldNotices(){
  recordListStates.clear();
  worldCloseDialog($('#worldEventPopup'));worldCloseDialog($('#concertResultPopup'));
  worldOwner=null;worldState={events:[],members:[]};worldFetch=null;worldQueued=false;worldLastRead=0;worldLoadError='';
- newsReplySnooze.clear();newsReplySent.clear();worldDismissed=new Set();worldAutoTried=new Set();worldRunning=new Set();worldErrors=new Map();worldDrafts=new Map();worldBusy=false;
+ newsReplySnooze.clear();newsReplySent.clear();newsPendingFetch=null;newsPendingLast=0;worldDismissed=new Set();worldAutoTried=new Set();worldRunning=new Set();worldErrors=new Map();worldDrafts=new Map();worldBusy=false;
  concertPopupRows=[];concertPopupFetch=null;concertPopupLast=0;concertPopupSeen=new Set();
 }
 function worldEnsure(){if(worldOwner!==me?.id){clearWorldNotices();worldOwner=me?.id||null;}}
@@ -1552,6 +1552,29 @@ function worldPaint(){
  if(slot._worldHTML!==html){slot.innerHTML=html;slot._worldHTML=html;slot.querySelectorAll('details[data-world-event]').forEach(d=>{if(opened.has(d.dataset.worldEvent))d.open=true;});}
  slot.querySelectorAll('button[data-world-page]').forEach(b=>b.onclick=()=>{worldPageState.set(pageKey,Number(b.dataset.worldPage));worldPaint();});
 }
+// Lightweight personal article-reply watchdog, even when Realtime reports connected.
+function worldMergePending(events,pending){
+ if(pending.error||!Array.isArray(pending.data))return events;
+ const byId=new Map(pending.data.filter(e=>e?.id&&!newsReplySent.has(e.id)).map(e=>[e.id,{...e,kind:'news',needs_reply:true}]));
+ const merged=events.map(e=>{if(e.kind!=='news')return e;const mine=byId.get(e.id);byId.delete(e.id);return {...mine,...e,needs_reply:!!mine};});
+ return [...merged,...byId.values()];
+}
+async function worldPendingRefresh(force=false){
+ if(!me||document.hidden)return;worldEnsure();
+ if(worldFetch||newsPendingFetch||(!force&&Date.now()-newsPendingLast<15000))return;
+ const owner=me.id;newsPendingLast=Date.now();
+ const job=readRPC('idol_news_pending_mine',{}).catch(error=>({error}));
+ newsPendingFetch=job;
+ try{
+  const pending=await job;
+  if(newsPendingFetch!==job||me?.id!==owner||worldOwner!==owner||worldFetch||pending.error||!Array.isArray(pending.data))return;
+  worldState={...worldState,events:worldMergePending(worldState.events,pending)};
+  const current=$('#worldEventPopup');
+  if(current?.dataset.reply==='1'&&!worldState.events.some(e=>e.id===current.dataset.event&&e.needs_reply))worldCloseDialog(current);
+  worldMaybePopup();worldPaint();
+ }catch(error){console.warn('캐입 요청 자동 확인 실패',error);}
+ finally{if(newsPendingFetch===job)newsPendingFetch=null;}
+}
 async function worldRefresh(force=false){
  if(!me||document.hidden)return;worldEnsure();
  if(worldFetch){if(force)worldQueued=true;return worldFetch;}
@@ -1559,9 +1582,10 @@ async function worldRefresh(force=false){
  const owner=me.id;worldLastRead=Date.now();
  const work=(async()=>{try{
   // Fetch personal outstanding requests independently of the public article list.
+  newsPendingLast=Date.now();
   const pending=await readRPC('idol_news_pending_mine',{}).catch(error=>({error}));
   if(me?.id!==owner||worldOwner!==owner)return;
-  const mergePending=events=>{if(pending.error||!Array.isArray(pending.data))return events;const byId=new Map(pending.data.map(e=>[e.id,e]));const merged=events.map(e=>{if(e.kind!=='news')return e;const mine=byId.get(e.id);byId.delete(e.id);return {...e,needs_reply:!!mine};});return [...merged,...byId.values()];};
+  const mergePending=events=>worldMergePending(events,pending);
   if(!pending.error&&Array.isArray(pending.data)){worldState={...worldState,events:mergePending(worldState.events)};worldMaybePopup();}
   else console.warn('개인 캐입 요청 조회 실패',pending.error);
   const {data,error}=await readRPC('idol_news_state',{});
@@ -1701,7 +1725,7 @@ function worldPublicMark(e,phase){const k=worldPublicKey(e,phase);worldDismissed
 function worldMaybePopup(){
  if(!me||document.hidden)return;
  const rows=worldState.events.filter(x=>x.status!=='cancelled');
- const requested=rows.find(x=>{const wait=newsReplySnooze.get(x.id);return x.needs_reply&&!newsReplySent.has(x.id)&&(!wait||Date.now()>=wait.until||wait.page!==page);});if(requested){const current=$('#worldEventPopup');if(current?.dataset.reply==='1')return;if(current)worldCloseDialog(current);newsReply(requested.id);return;}
+ const requested=rows.find(x=>{const wait=newsReplySnooze.get(x.id);return x.needs_reply&&!newsReplySent.has(x.id)&&(!wait||Date.now()>=wait.until||wait.page!==page);});if(requested){if($('#worldEventPopup')||albumModalBlocked())return;newsReply(requested.id);return;}
  if($('#worldEventPopup'))return;
  const e=rows.find(x=>x.mine&&x.status==='pending'&&!x.my_submitted&&!worldDismissed.has(x.id+':pending'))
   ||rows.find(x=>x.mine&&x.status==='resolved'&&!x.my_seen&&!worldDismissed.has(x.id+':resolved'));
@@ -1790,11 +1814,13 @@ function concertShowPopup(c){
  retry.onclick=generate;if(!c.reaction)generate();
 }
 setInterval(()=>{
- if(!me||document.hidden)return;worldMaybePopup();concertMaybePopup();
+ if(!me||document.hidden)return;worldMaybePopup();concertMaybePopup();worldPendingRefresh();
  if(Date.now()-worldLastRead>(idolLive?300000:45000))worldRefresh();
  if(Date.now()-concertPopupLast>(idolLive?300000:45000))concertPopupRefresh();
 },5000);
-document.addEventListener('visibilitychange',()=>{if(me&&!document.hidden){worldMaybePopup();concertMaybePopup();if(Date.now()-worldLastRead>60000)worldRefresh();if(Date.now()-concertPopupLast>60000)concertPopupRefresh();}});
+function worldResumeNotices(){if(me&&!document.hidden){worldPendingRefresh(true);worldMaybePopup();concertMaybePopup();if(Date.now()-worldLastRead>60000)worldRefresh();if(Date.now()-concertPopupLast>60000)concertPopupRefresh();}}
+document.addEventListener('visibilitychange',worldResumeNotices);
+window.addEventListener('online',worldResumeNotices);
 
 boot();
 </script><style>

@@ -469,7 +469,7 @@ async function saveProfile(){
 async function boot(){try{const {data,error}=await deadline(()=>sb.auth.getSession(),12000);if(error)throw error;if(data.session)await loadAccount(data.session.user);else auth()}catch(e){auth();alert(e.message)}}
 const actions=[['보컬 연습','VOCAL'],['댄스 연습','DANCE'],['랩 연습','RAP'],['표정 연습','CHARM'],['예능 연습','SENSE'],['작곡','PRODUCE'],['개인 스케줄','cash'],['휴식','rest'],['비게퍼','ship']];let groupData={groups:[],members:[],votes:[]},groupBusy=false;function group(){return groupData.groups.find(g=>g.members.includes(me.id))}function members(g){return g?groupData.members:[]}function navigate21(p){if(p==='group')return go('group');const targets={city:'placezone',group:'homegroup',studio:'albumzone',live:'concertzone'};if(!targets[p])return go(p);if(page!=='home')go('home');requestAnimationFrame(()=>document.getElementById(targets[p])?.scrollIntoView({behavior:'smooth',block:'start'}));}function go(p){hideGroupPortrait();inboxCapture();if(p!=='home')clearVotePopup();page=p;readFailureAt=0;readFailureKey='';connectionStatus();render();worldMount();worldEnsure();worldPaint();worldMaybePopup();worldRefresh();concertPopupRefresh();inboxBadges();inboxActive().forEach(inboxReveal);inboxRequest(0);if(Date.now()-lastFoundingRead>15000)refreshFoundingPopup().catch(()=>{});if(p==='more'){loadWardrobe();loadCharacterDirectory();}if(p==='career')loadCareer();if(p==='fandom'){loadShips();loadFandom();}if(p==='group')loadGroups();if(p==='home'){loadGroups();loadAlbums();loadConcerts();loadPlaces();dailyRefresh(false)}}function render(){if(!me)return auth();document.body.classList.add('logged');$('#head').textContent=displayName(me.name)+' · '+money(me.cash);$('#nav').classList.remove('hidden');$('#nav').innerHTML=[['home','홈'],['feed','피드'],['fandom','팬덤'],['boble','보블'],['more','캐릭터'],...(me.role==='ADMIN'?[['admin','관리자']]:[])].map(([k,t])=>`<button class="${page===k?'active':''}" onclick="navigate21('${k}')">${t}${k==='home'?inboxBadge('chat'):k==='feed'?inboxBadge('feed'):''}</button>`).join('');let g=group(),html='';if(page==='boble'){renderBoble();return;}if(page==='admin'){if(me.role!=='ADMIN')return go('home');$('#app').innerHTML='<div class="admin-dashboard"><div class="admin-column"><div class="card"><h2>회원 관리</h2><div id="adminlist">불러오는 중...</div></div><div class="card"><h2>테스트 기록 초기화</h2><p class="muted">삭제 후 복구할 수 없습니다. 운영 시작 전 사용하세요.</p><div class="reset-grid"><button onclick="resetRecords(\'chat\')">대화방 기록 삭제</button><button onclick="resetRecords(\'feed\')">피드 기록 삭제</button><button onclick="resetRecords(\'meetings\')">그룹 회의 삭제</button><button onclick="resetRecords(\'group\')">그룹 삭제 및 재생성</button><button class="reset-all" onclick="resetRecords(\'all\')">위 기록 전체 초기화</button></div><p id="resetStatus" role="status"></p></div><div class="card"><h2>활동 밸런스</h2><div id="balancePanel"></div></div></div><div class="admin-column"><div class="card"><h2>운영 모드</h2><div id="modePanel"></div></div><div class="card"><h2>운영 관리</h2><div id="adminconsole">불러오는 중...</div></div><div class="card ai-memory-card"><h2>AI 장기기억 노트</h2><div id="aiMemoryPanel">불러오는 중...</div></div><div class="card"><h2>AI 말투 설정</h2><div id="aiStylePanel"></div></div><div class="card"><h2>랜덤 지문 관리</h2><div id="lineadmin"></div></div></div></div>';loadModePanel();loadAdmin();loadAdminConsole();initLines();loadBalance();initAIStyle();loadAIMemory();return;}if(page==='home')html=`<div class="dash-title"><div><div class="eyebrow">ARTIST / OVERVIEW</div><h1>${esc(displayName(me.name))} <span id="groupHeading" class="muted">${esc(g?.name||'연습생')}</span></h1></div><button onclick="go('more')">프로필 편집 ↗</button></div><div class="metrics">${[['행동력',me.ap+'/100'],['체력',me.hp+'/100'],['스트레스',me.stress+'/100'],['보유 자금',money(me.cash)],['개인 팬덤',me.fans+'명'],['인기',me.popularity??0],['화제성',me.buzz??0],['아이돌 등급',idolRank()],['공개 활동',me.careerActions??0]].map(([k,v])=>`<div class="metric"><span class="muted">${k}</span><b>${v}</b></div>`).join('')}</div><div class="card"><div class="row" style="justify-content:space-between"><span id="dailyStatus">자연 회복 시간 확인 중</span><button id="attendanceBtn" onclick="dailyRefresh(true)" disabled>출석 확인 중</button><button onclick="dailyRefresh(false)">상태 갱신</button></div></div><div class="social-desk"><section class="artist-side"><div class="card"><div class="row" style="justify-content:space-between"><h3>STUDIO <span class="muted">· 현재 위치</span></h3><span class="tag" id="locationlabel">대기 중</span></div><div id="currentScene">${scene([me])}</div></div><div class="card"><h3>능력치</h3>${stats.map(k=>`<div class="statline"><span>${labelKo(k)}</span><div class="bar"><i style="width:${Math.min(100,me.stats[k])}%"></i></div><b>${me.stats[k]}</b></div>`).join('')}</div><div class="card"><h3>소지품 / 상점</h3><div id="cityinventory"></div></div></section><section class="social-center">${chatPanel()}</section><aside class="activity-side"><div class="card"><h3>QUICK ACTION <span class="muted">· 활동 선택</span></h3><div class="quick">${actions.map(([a],i)=>`<button onclick="actionForm(${i});document.getElementById('actionform').scrollIntoView({block:'nearest'})">${a} ↗</button>`).join('')}</div></div><div id="actionform"></div><div class="card"><h3>현재 앨범 순위</h3><div id="homeAlbumChart">불러오는 중...</div></div></aside></div><div class="home-divider" role="separator"></div><div class="management-grid"><div id="concertzone" class="card">공연 불러오는 중...</div><section class="home-group-column"><div id="homegroup">${groupPanel(g)}</div><div id="albumzone" class="card">앨범 불러오는 중...</div></section></div>`;
 if(page==='group')html=`<div id="homegroup">${groupPanel(g)}</div><div id="albumzone" class="card">앨범 불러오는 중...</div>`;if(page==='action')html=`<div class="card"><h2>오늘의 활동</h2><div class="grid">${actions.map(([a],i)=>`<button onclick="actionForm(${i})">${a}</button>`).join('')}</div></div><div id="actionform"></div>`;
-if(page==='feed')html=`<div class="card"><div class="row" style="justify-content:space-between"><h2>전체 캐입 피드</h2><button onclick="loadFeed()">새로고침</button></div><p class="muted">승인된 모든 참여자에게 공개되는 활동 기록입니다.</p><div id="publicfeed" class="chat-log">불러오는 중...</div><button id="feedmore" class="hidden" onclick="loadFeed(true)">이전 기록 더 보기</button></div>`;
+if(page==='feed')html=`<div class="card"><div class="row" style="justify-content:space-between"><h2>전체 캐입 피드</h2><button onclick="loadFeed()">새로고침</button></div><p class="muted">승인된 모든 참여자에게 공개되는 활동 기록입니다.</p>${feedReadToolbar()}<div id="publicfeed" class="chat-log">불러오는 중...</div><button id="feedmore" class="hidden" onclick="loadFeed(true)">이전 기록 더 보기</button></div>`;
 if(page==='fandom')html=`<div class="card"><h2>★ 커플링 차트</h2><div id="shipchart">불러오는 중...</div><button onclick="loadShips()">새로고침</button></div><div class="card"><h2>FAN WORLD</h2><button onclick="loadFandom()">새로고침</button><div id="fanworld">불러오는 중...</div></div>`;
 if(page==='career')html='<div class="card"><h2>ARTIST PROFILE / 캐릭터</h2><div id="careerzone">불러오는 중...</div></div>';if(page==='more')html=`<div class="card character-custom"><h2>내 캐릭터 설정</h2><div class="character-name-edit"><label>캐릭터 이름<input id="characterName" maxlength="30" value="${esc(me.name)}" autocomplete="off"></label><button id="renameCharacterBtn" onclick="renameCharacter()">이름 변경</button></div><p class="character-name-note">로그인은 최초 가입한 이름으로 계속 해주세요.</p><div class="character-position-edit"><label>포지션<select id="idolPosition" onchange="updatePositionPreview()">${positionOptions(me.position)}</select></label><button id="saveIdolPosition" onclick="saveIdolPosition()">포지션 저장</button></div><p id="positionPreview" class="character-name-note"></p><label>예명 (선택)<input id="stageName" maxlength="30" value="${esc(me.stageName||'')}" oninput="preview()"></label><div class="custom-layout"><div id="preview"></div><div class="custom-controls"><div class="custom-fields">${lookFields()}</div><div class="custom-footer"><label>프로필 사진<input type="file" accept="image/*" onchange="upload(event)"></label><button id="saveProfileBtn" onclick="saveProfile()">저장</button></div></div></div><div id="wardrobezone">의상 상점 불러오는 중...</div></div><section class="card character-directory"><div class="character-directory-head"><h2>멤버 능력치</h2><button onclick="loadCharacterDirectory()">새로고침</button></div><div id="characterDirectory">불러오는 중...</div></section><button onclick="logout()">로그아웃</button>`;$('#app').innerHTML=html;if(page==='more'){photo=me.photo||'';preview();updatePositionPreview()}draw()}
 function isReleaseVote(v){return v?.type==='단체 활동'&&String(v.input||'').trim().startsWith('발매:');}
@@ -743,7 +743,7 @@ function proposal(type){$('#proposal').innerHTML=`<div class="card"><h3>${type} 
 async function loadFeed(){return inboxRefresh();}
 let chatChannel='rp',chatBusy=false,chatLoading=false,chatDrafts={rp:'',ooc:''},chatOwner=null;
 let mobileChatPane="talk";function setMobileChatPane(p){inboxCapture();mobileChatPane=p;const box=document.querySelector(".split-chat");if(box)box.dataset.mobilePane=p;document.querySelectorAll(".mobile-chat-tabs button").forEach(b=>{b.classList.toggle("selected",b.dataset.pane===p);b.setAttribute("aria-pressed",String(b.dataset.pane===p))});inboxReveal(p==="feed"?"feed":"rp");inboxRefresh();}
-function chatPanel(){if(chatOwner!==me.id){chatOwner=me.id;chatDrafts={rp:'',ooc:''};chatChannel='rp'}return `<div class="card"><h3>대화방</h3><div class="chat-tabs"><button class="${chatChannel==='rp'?'selected':''}" onclick="switchChat('rp')">캐입 · IC${inboxBadge('rp')}</button><button class="${chatChannel==='ooc'?'selected':''}" onclick="switchChat('ooc')">오너 · OOC${inboxBadge('ooc')}</button></div>${chatChannel==='rp'?`<div class="mobile-chat-tabs" aria-label="캐입 화면 선택"><button data-pane="feed" aria-pressed="${mobileChatPane==='feed'}" class="${mobileChatPane==='feed'?'selected':''}" onclick="setMobileChatPane('feed')">활동 피드${inboxBadge('feed')}</button><button data-pane="talk" aria-pressed="${mobileChatPane==='talk'}" class="${mobileChatPane==='talk'?'selected':''}" onclick="setMobileChatPane('talk')">대화${inboxBadge('rp')}</button></div>`:''}<div class="split-chat" data-mobile-pane="${chatChannel==='rp'?mobileChatPane:'talk'}" data-channel="${chatChannel}">${chatChannel==='rp'?'<section class="mobile-feed-pane"><h4>활동 피드 <span class="inbox-badge" data-unread="feed" hidden></span></h4><div id="homefeed" class="chat-log">불러오는 중...</div></section>':''}<section class="mobile-talk-pane"><h4>대화</h4><div id="chatlog" class="chat-log" aria-label="대화">불러오는 중...</div></section></div>${chatChannel==='rp'?'<div id="placezone" class="chat-city">장소 불러오는 중...</div>':''}<div class="chat-compose"><textarea id="chatinput" maxlength="2000" placeholder="${chatChannel==='rp'?'캐릭터의 대사나 행동':'오너 대화'}" oninput="chatDrafts[chatChannel]=this.value" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){event.preventDefault();sendChat()}">${esc(chatDrafts[chatChannel])}</textarea><button id="chatsend" onclick="sendChat()">전송</button></div><div id="chatstatus" class="muted chat-status">전체 참여자 · Ctrl+Enter 전송</div></div>`}
+function chatPanel(){if(chatOwner!==me.id){chatOwner=me.id;chatDrafts={rp:'',ooc:''};chatChannel='rp'}return `<div class="card"><h3>대화방</h3><div class="chat-tabs"><button class="${chatChannel==='rp'?'selected':''}" onclick="switchChat('rp')">캐입 · IC${inboxBadge('rp')}</button><button class="${chatChannel==='ooc'?'selected':''}" onclick="switchChat('ooc')">오너 · OOC${inboxBadge('ooc')}</button></div>${chatChannel==='rp'?`<div class="mobile-chat-tabs" aria-label="캐입 화면 선택"><button data-pane="feed" aria-pressed="${mobileChatPane==='feed'}" class="${mobileChatPane==='feed'?'selected':''}" onclick="setMobileChatPane('feed')">활동 피드${inboxBadge('feed')}</button><button data-pane="talk" aria-pressed="${mobileChatPane==='talk'}" class="${mobileChatPane==='talk'?'selected':''}" onclick="setMobileChatPane('talk')">대화${inboxBadge('rp')}</button></div>`:''}<div class="split-chat" data-mobile-pane="${chatChannel==='rp'?mobileChatPane:'talk'}" data-channel="${chatChannel}">${chatChannel==='rp'?'<section class="mobile-feed-pane"><h4>활동 피드 <span class="inbox-badge" data-unread="feed" hidden></span></h4>'+feedReadToolbar()+'<div id="homefeed" class="chat-log">불러오는 중...</div></section>':''}<section class="mobile-talk-pane"><h4>대화</h4><div id="chatlog" class="chat-log" aria-label="대화">불러오는 중...</div></section></div>${chatChannel==='rp'?'<div id="placezone" class="chat-city">장소 불러오는 중...</div>':''}<div class="chat-compose"><textarea id="chatinput" maxlength="2000" placeholder="${chatChannel==='rp'?'캐릭터의 대사나 행동':'오너 대화'}" oninput="chatDrafts[chatChannel]=this.value" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){event.preventDefault();sendChat()}">${esc(chatDrafts[chatChannel])}</textarea><button id="chatsend" onclick="sendChat()">전송</button></div><div id="chatstatus" class="muted chat-status">전체 참여자 · Ctrl+Enter 전송</div></div>`}
 function switchChat(c){if(chatBusy||c===chatChannel)return;inboxCapture();chatChannel=c;const old=$('#chatlog').closest('.card');old.outerHTML=chatPanel();inboxBadges();inboxReveal(c);if(c==='rp')inboxReveal('feed');inboxRefresh();loadPlaces()}
 async function loadChat(){await refreshStageNames();return inboxRefresh();}
 async function sendChat(){const input=$('#chatinput'),btn=$('#chatsend'),c=chatChannel,owner=me?.id,body=input?.value.trim();if(!body||chatBusy||!owner)return;chatBusy=true;btn.disabled=true;try{const {error}=await sb.rpc('idol_chat_send',{p_channel:c,p_body:body});if(error)throw error;if(me?.id===owner){if(chatDrafts[c].trim()===body)chatDrafts[c]='';if($('#chatinput')===input&&input.value.trim()===body)input.value='';await loadChat(true)}}catch(e){alert(e.message)}finally{chatBusy=false;btn.disabled=false}}
@@ -980,18 +980,97 @@ async function setTestMode(enabled){if(!confirm(enabled?'테스트 모드로 전
 // Notification/read state is scoped to this account and browser.
 const inboxStreams=['rp','ooc','feed'];
 let inboxOwner=null,inboxState={},inboxFlight=null,inboxQueued=false,inboxTimer=null,inboxAudio=null,inboxSound=true,inboxFounding=null,foundingBusy=false,foundingFetch=null;
-function inboxNewState(){return {cursor:null,pos:null,unread:0,notify:null,start:null,limit:140,rows:[],older:false,more:false,divider:null,skipReadUntil:0}}
+function inboxNewState(){return {cursor:null,pos:null,unread:0,notify:null,start:null,limit:140,rows:[],older:false,more:false,divider:null,skipReadUntil:0,onlyUnread:false,latest:null}}
 function inboxEnsure(){
  const id=me?.id||null;if(id===inboxOwner)return;
  inboxOwner=id;clearInboxAvatars();avatarOwner=id;inboxState=Object.fromEntries(inboxStreams.map(k=>[k,inboxNewState()]));inboxFounding=null;foundingFetch=null;
  const popup=$('#foundingVotePopup');if(popup)popup.remove();
  if(!id)return;
- try{const d=JSON.parse(localStorage.getItem('yenter-inbox-v1:'+id)||'{}');for(const k of inboxStreams){const saved=d[k]||{};inboxState[k].cursor=Number.isSafeInteger(saved.cursor)?saved.cursor:null;inboxState[k].pos=saved.pos||null;}inboxSound=d.sound!==false;}catch{inboxSound=true;}
+ try{const d=JSON.parse(localStorage.getItem('yenter-inbox-v1:'+id)||'{}');for(const k of inboxStreams){const saved=d[k]||{};inboxState[k].cursor=Number.isSafeInteger(saved.cursor)?saved.cursor:null;inboxState[k].pos=saved.pos||null;if(k==='feed')inboxState[k].onlyUnread=saved.onlyUnread===true;}inboxSound=d.sound!==false;}catch{inboxSound=true;}
 }
-function inboxSave(){if(!inboxOwner)return;try{localStorage.setItem('yenter-inbox-v1:'+inboxOwner,JSON.stringify({...Object.fromEntries(inboxStreams.map(k=>[k,{cursor:inboxState[k].cursor,pos:inboxState[k].pos}])),sound:inboxSound}));}catch{}}
+function inboxSave(){if(!inboxOwner)return;try{localStorage.setItem('yenter-inbox-v1:'+inboxOwner,JSON.stringify({...Object.fromEntries(inboxStreams.map(k=>[k,{cursor:inboxState[k].cursor,pos:inboxState[k].pos,...(k==='feed'?{onlyUnread:inboxState[k].onlyUnread}:{})}])),sound:inboxSound}));}catch{}}
+// Feed read controls reuse the existing per-character local read cursor.
+function feedReadToolbar(){
+ return '<div class="feed-read-toolbar" aria-label="피드 읽음 관리"><div class="feed-read-filters"><button type="button" data-feed-filter="all" aria-pressed="true" onclick="feedSetFilter(false)">전체</button><button type="button" data-feed-filter="unread" aria-pressed="false" onclick="feedSetFilter(true)">안 읽은 글</button></div><span class="feed-read-count" data-feed-count aria-live="polite">조회 중…</span><button type="button" class="feed-mark-all" data-feed-markall disabled onclick="feedMarkAll()">모두 읽음</button></div>';
+}
+function feedPaintControls(){
+ const s=inboxState.feed;if(!s)return;
+ document.querySelectorAll('[data-feed-filter]').forEach(b=>{
+  const on=(b.dataset.feedFilter==='unread')===s.onlyUnread;
+  b.setAttribute('aria-pressed',String(on));
+ });
+ document.querySelectorAll('[data-feed-count]').forEach(el=>{
+  el.textContent=s.latest===null?'조회 중…':(s.unread||0).toLocaleString('ko-KR')+'개 안 읽음';
+ });
+ document.querySelectorAll('[data-feed-markall]').forEach(b=>{
+  b.disabled=s.latest===null||s.cursor===null||s.latest<=s.cursor||s.markAllBusy===true;
+ });
+}
+function feedReadLine(seq,s){
+ const read=seq<=(s.cursor??0);
+ return '<div class="feed-read-line"><span data-feed-read-status class="'+(read?'feed-read-done':'feed-read-new')+'">'+(read?'읽음':'안 읽음')+'</span><button type="button" data-feed-read-seq="'+seq+'" '+(read?'hidden':'')+' onclick="feedMarkThrough('+seq+')">여기까지 읽음</button></div>';
+}
+function feedPaintEntries(){
+ const s=inboxState.feed,el=inboxElement('feed');if(!s||!el)return;
+ for(const node of el.querySelectorAll('[data-inbox-seq]')){
+  const read=Number(node.dataset.inboxSeq)<=(s.cursor??0);
+  const label=node.querySelector('[data-feed-read-status]'),button=node.querySelector('[data-feed-read-seq]');
+  if(label){label.textContent=read?'읽음':'안 읽음';label.className=read?'feed-read-done':'feed-read-new';}
+  if(button)button.hidden=read;
+ }
+}
+function feedRenderCached(){
+ const s=inboxState.feed,el=inboxElement('feed');
+ if(s?.cached&&el?.dataset.inboxReady)inboxRender('feed',s.cached,el);
+ inboxBadges();
+}
+function feedSetFilter(onlyUnread){
+ if(!me)return;inboxEnsure();
+ const s=inboxState.feed;if(s.onlyUnread===onlyUnread)return;
+ s.onlyUnread=onlyUnread;s.pos=null;inboxSave();
+ feedRenderCached();
+ // Restore from the oldest available unread row, without extra polling.
+ const el=inboxElement('feed');
+ if(onlyUnread&&el)el.scrollTop=0;
+ // When the previous page was entirely read, fetch once around the current
+ // cursor. No request is made if the cached window already has unread rows.
+ if(onlyUnread&&s.unread>0&&!s.rows.some(m=>m.seq>(s.cursor??0))){
+  s.start=null;s.pos=null;s.etag=null;
+  inboxRefresh();
+ }
+}
+function feedMarkThrough(seq){
+ if(!me)return;inboxEnsure();
+ const s=inboxState.feed,old=s.cursor??0;
+ if(s.cursor===null||s.latest===null||!Number.isSafeInteger(seq)||seq<=old||seq>s.latest||!s.rows.some(m=>m.seq===seq))return;
+ s.cursor=seq;
+ s.unread=seq>=s.latest?0:Math.max(0,s.unread-s.rows.filter(m=>m.seq>old&&m.seq<=seq).length);
+ s.divider=seq;
+ if(s.onlyUnread){s.pos=null;feedRenderCached();const el=inboxElement('feed');if(el)el.scrollTop=0;}
+ else{feedPaintEntries();inboxBadges();}
+ inboxSave();
+}
+async function feedMarkAll(){
+ if(!me)return;inboxEnsure();const owner=me.id,s=inboxState.feed;
+ if(s.markAllBusy||s.latest===null||s.cursor===null||s.latest<=s.cursor)return;
+ if(!confirm('현재까지 쌓인 활동 피드를 모두 읽음 처리할까요? 게시물은 삭제되지 않습니다.'))return;
+ s.markAllBusy=true;feedPaintControls();
+ try{
+  // Finish any already-running snapshot first so an older response cannot
+  // restore the previous unread count.
+  if(inboxFlight)await inboxFlight;
+  if(me?.id!==owner||inboxState.feed!==s)return;
+  s.cursor=Math.max(s.cursor??0,s.latest??0);s.divider=s.cursor;s.unread=0;s.pos=null;
+  inboxSave();feedRenderCached();
+  // Recenter the next normal refresh near the new read boundary.
+  s.start=null;s.pos=null;s.etag=null;
+ }finally{
+  s.markAllBusy=false;if(me?.id===owner)feedPaintControls();
+ }
+}
 function inboxBadge(k){return '<span class="inbox-badge" data-unread="'+k+'" hidden></span>'}
 function inboxCount(k){return k==='chat'?inboxState.rp.unread+inboxState.ooc.unread:inboxState[k]?.unread||0}
-function inboxBadges(){inboxEnsure();if(!me)return;document.querySelectorAll('[data-unread]').forEach(el=>{const n=inboxCount(el.dataset.unread);el.textContent=n>999?'999+':n;el.hidden=!n;el.setAttribute('aria-label',n+'개 읽지 않음')});const b=$('#inboxSound');if(b){b.hidden=false;b.textContent=inboxSound?'🔔':'🔕';b.title=inboxSound?'알림음 끄기':'알림음 켜기';b.setAttribute('aria-label',b.title)}}
+function inboxBadges(){inboxEnsure();if(!me)return;document.querySelectorAll('[data-unread]').forEach(el=>{const n=inboxCount(el.dataset.unread);el.textContent=n>999?'999+':n;el.hidden=!n;el.setAttribute('aria-label',n+'개 읽지 않음')});const b=$('#inboxSound');if(b){b.hidden=false;b.textContent=inboxSound?'🔔':'🔕';b.title=inboxSound?'알림음 끄기':'알림음 켜기';b.setAttribute('aria-label',b.title)}feedPaintControls();}
 function inboxUnlock(){if(!me||!inboxSound)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;inboxAudio??=new AC();if(inboxAudio.state==='suspended')inboxAudio.resume().catch(()=>{});}catch{}}
 function inboxPlay(){if(!inboxSound||inboxAudio?.state!=='running')return;try{const t=inboxAudio.currentTime;[660,880].forEach((hz,i)=>{const o=inboxAudio.createOscillator(),g=inboxAudio.createGain(),a=t+i*.12;o.frequency.value=hz;o.type='sine';g.gain.setValueAtTime(0,a);g.gain.linearRampToValueAtTime(.09,a+.025);g.gain.exponentialRampToValueAtTime(.001,a+.17);o.connect(g);g.connect(inboxAudio.destination);o.start(a);o.stop(a+.18);});}catch{}}
 function inboxToggleSound(){inboxEnsure();inboxSound=!inboxSound;inboxUnlock();inboxSave();inboxBadges();if(inboxSound)setTimeout(inboxPlay,100)}
@@ -1006,9 +1085,10 @@ function inboxObserve(k){
  const r=el.getBoundingClientRect(),top=Math.max(r.top,0),bottom=Math.min(r.bottom,innerHeight);
  if(bottom-top<35)return;
  const pos=inboxAnchor(el);if(pos)s.pos=pos;
+ if(k==='feed'&&s.onlyUnread){inboxSave();return;}
  let max=s.cursor??0;
  for(const node of el.querySelectorAll('[data-inbox-seq]')){const q=node.getBoundingClientRect(),seq=Number(node.dataset.inboxSeq);if(q.bottom<=bottom+3&&q.bottom>top+1)max=Math.max(max,seq);}
- if(max>(s.cursor??0)){const old=s.cursor??0;s.unread=Math.max(0,s.unread-s.rows.filter(x=>x.seq>old&&x.seq<=max&&(k==='feed'||!x.mine)).length);s.cursor=max;inboxBadges();}
+ if(max>(s.cursor??0)){const old=s.cursor??0;s.unread=Math.max(0,s.unread-s.rows.filter(x=>x.seq>old&&x.seq<=max&&(k==='feed'||!x.mine)).length);s.cursor=max;if(k==='feed')feedPaintEntries();inboxBadges();}
  inboxSave();
 }
 let inboxScrollFrame=0;
@@ -1082,18 +1162,21 @@ function inboxRender(k,data,el){
  const existing=visible?inboxAnchor(el):null;
  let rows=Array.isArray(data.rows)?data.rows:typeof data.rows==='string'?JSON.parse(data.rows):[];
  rows=rows.filter(m=>m&&Number.isFinite(Number(m.seq))).map(m=>({...m,seq:Number(m.seq)}));
- if(fresh)s.divider=s.cursor||0;
- s.latest=Number(data.latest)||0;s.rows=rows;s.older=data.older;s.more=data.more;s.start=rows[0]?.seq??null;
+ if(fresh||k==='feed')s.divider=s.cursor||0;
+ s.latest=k==='feed'?Math.max(s.latest??0,Number(data.latest)||0):Number(data.latest)||0;s.rows=rows;s.older=data.older;s.more=data.more;s.start=rows[0]?.seq??null;
  s.cached={...data,rows};
- let html=data.older?'<button class="inbox-page" data-inbox-page="older">이전 기록 더 보기</button>':'';
+ const unreadOnly=k==='feed'&&s.onlyUnread;
+ const displayRows=unreadOnly?rows.filter(m=>m.seq>(s.cursor??0)):rows;
+ const hasUnread=(s.latest||0)>(s.cursor??0);
+ let html=data.older&&!unreadOnly?'<button class="inbox-page" data-inbox-page="older">이전 기록 더 보기</button>':'';
  let marked=false;
- for(const m of rows){
-  if(!marked&&s.divider&&m.seq>s.divider){html+='<div class="inbox-divider">여기까지 읽었습니다</div>';marked=true;}
-  html+='<div class="inbox-entry" data-inbox-seq="'+m.seq+'">'+inboxMarkup(m)+'</div>';
+ for(const m of displayRows){
+  if(!unreadOnly&&!marked&&s.divider&&m.seq>s.divider){html+='<div class="inbox-divider">여기까지 읽었습니다</div>';marked=true;}
+  html+='<div class="inbox-entry" data-inbox-seq="'+m.seq+'">'+inboxMarkup(m)+(k==='feed'?feedReadLine(m.seq,s):'')+'</div>';
  }
- if(!marked&&s.divider&&rows.length&&rows[rows.length-1].seq<=s.divider)html+='<div class="inbox-divider">여기까지 읽었습니다</div>';
- if(data.more)html+='<button class="inbox-page" data-inbox-page="next">다음 기록 보기</button>';
- if(!rows.length)html+='<span class="muted">아직 기록이 없습니다.</span>';
+ if(!unreadOnly&&!marked&&s.divider&&displayRows.length&&displayRows[displayRows.length-1].seq<=s.divider)html+='<div class="inbox-divider">여기까지 읽었습니다</div>';
+ if(data.more&&(!unreadOnly||hasUnread))html+='<button class="inbox-page" data-inbox-page="next">'+(unreadOnly?'다음 안 읽은 기록 보기':'다음 기록 보기')+'</button>';
+ if(!displayRows.length)html+='<div class="muted feed-read-empty">'+(unreadOnly?(hasUnread?'이 페이지에는 안 읽은 글이 없습니다.':'모두 읽었어요!'):'아직 기록이 없습니다.')+'</div>';
  if(el._inboxHTML!==html||fresh){
   // Keep the original scrolling container and preserve existing visible anchor.
   const scratch=document.createElement('div');scratch.innerHTML=html;
@@ -1110,7 +1193,7 @@ function inboxRender(k,data,el){
  }
  if(fresh){el.dataset.inboxReady='1';el.dataset.inboxStream=k;el._inboxNeedsRestore=true;el.addEventListener('scroll',inboxOnScroll,{passive:true});}
  if(visible){inboxRestoreInitial(k,el);s.skipReadUntil=Date.now()+180;setTimeout(()=>{if(inboxElement(k)===el)inboxObserve(k);},250);}
- const more=$('#feedmore');if(more)more.classList.add('hidden');
+ const more=$('#feedmore');if(more)more.classList.add('hidden');if(k==='feed')feedPaintControls();
 }
 async function inboxLegacy(k,el){
  const owner=me?.id;if(!owner||el._inboxLegacyBusy)return;el._inboxLegacyBusy=true;
@@ -1157,7 +1240,7 @@ async function inboxRefresh(){
    if(s.cursor===null)s.cursor=Number(d.cursor)||0;
    if(s.notify!==null&&Number(d.notify)>s.notify)ping=true;
    s.notify=Math.max(s.notify??0,Number(d.notify)||0);
-   const oldUnread=s.unread;s.unread=Math.max(0,Number(d.unread||0)-s.rows.filter(x=>x.seq>Number(d.cursor)&&x.seq<=s.cursor&&(k==='feed'||!x.mine)).length);
+   const oldUnread=s.unread;if(k==='feed')s.latest=Number(d.latest)||0;s.unread=k==='feed'&&s.cursor>=s.latest?0:Math.max(0,Number(d.unread||0)-s.rows.filter(x=>x.seq>Number(d.cursor)&&x.seq<=s.cursor&&(k==='feed'||!x.mine)).length);
    if(!oldUnread&&s.unread>0)s.divider=s.cursor||0;
    // Do not discard a response just because the user switched a mobile tab.
    if(els[k]&&inboxElement(k)===els[k]){
@@ -1175,7 +1258,7 @@ async function inboxOlder(k){const s=inboxState[k];if(!s.start)return;s.before=s
 async function inboxNext(k){const s=inboxState[k];if(!s.rows.length)return;s.start=s.rows.at(-1).seq;s.limit=140;s.pos={seq:s.start,offset:0};const e=inboxElement(k);if(e){e.removeAttribute('data-inbox-ready');e._inboxHTML=null;}await inboxRefresh();}
 function inboxResetPane(k){const s=inboxState[k];if(!s)return;s.start=null;s.limit=140;}
 async function inboxOpenActivity(id){
- inboxEnsure();go('feed');const s=inboxState.feed;s.target=id;s.start=null;s.pos=null;await inboxRefresh();if(inboxFlight)await inboxFlight;
+ inboxEnsure();inboxState.feed.onlyUnread=false;inboxSave();go('feed');const s=inboxState.feed;s.target=id;s.start=null;s.pos=null;await inboxRefresh();if(inboxFlight)await inboxFlight;
  // If a previous request was in flight, explicitly fetch the target window.
  if(!document.getElementById('feed-'+id))await inboxRefresh();
  const e=document.getElementById('feed-'+id);if(e){e.classList.add('feed-focus');e.scrollIntoView({block:'nearest'});}else alert('해당 기록을 찾을 수 없습니다.');
@@ -1912,5 +1995,22 @@ header b:after,nav:before{content:none!important;display:none!important}.authwra
 .letter-list{display:grid;gap:4px}
 
 @font-face{font-family:GameFont;src:url('./Fonts/gamefont.ttf'),url('./Fonts/Mona12.ttf'),url('./fonts/gamefont.ttf');font-display:swap}*{font-family:GameFont,Mona,monospace!important}.sprite canvas{filter:none!important;outline:0!important;box-shadow:none!important;border:0!important;background:transparent!important}
+</style>
+<style id="feed-read-controls">
+.feed-read-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:6px 0 8px;min-width:0}
+.feed-read-filters{display:flex;gap:3px;align-items:center;flex-wrap:wrap}
+.feed-read-toolbar button{width:auto!important;min-width:0!important;margin:0!important;white-space:nowrap;font-size:10px!important;padding:5px 7px!important}
+.feed-read-filters button[aria-pressed="false"]{background:#fffaf0;color:#453b3b;border:1px solid #d6c5cc;box-shadow:none}
+.feed-read-filters button[aria-pressed="true"]{background:#a8d9cc;color:#453b3b;border:1px solid #73a496}
+.feed-read-count{font-size:10px!important;color:#84606d;white-space:nowrap}
+.feed-mark-all{margin-left:auto!important;background:#e8c8d4!important;color:#453b3b!important}
+.feed-read-line{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-height:15px;padding:2px 3px 0;font-size:10px!important}
+.feed-read-line span{font-size:10px!important}
+.feed-read-done{color:#847779}
+.feed-read-new{color:#a53967;font-weight:bold}
+.feed-read-line button{font-size:10px!important;padding:3px 6px!important;min-height:0!important;margin:0!important;width:auto!important;background:#e6eee7;color:#453b3b}
+.feed-read-line button[hidden]{display:none!important}
+.feed-read-empty{text-align:center;padding:24px 6px;font-size:11px!important}
+@media(max-width:370px){.feed-read-toolbar{gap:4px}.feed-read-toolbar button{padding:4px 5px!important}.feed-mark-all{margin-left:0!important}}
 </style>
 </html>

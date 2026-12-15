@@ -477,19 +477,22 @@ function visibleMeeting(v){return v.status!=='기록 삭제'&&!String(v.input||'
 function venueLabel(v){return ({CLUB:'라이브 클럽',HALL:'콘서트 홀',ARENA:'아레나',BIGARENA:'대형 아레나',DOME:'돔 공연장',STADIUM:'스타디움',MEGASTADIUM:'대형 스타디움'})[String(v).split('\n',1)[0].replace(/^CONCERT:/,'')]||String(v);}
 function voteDisplay(v,data=groupData){const input=String(v.input||'');if(input.startsWith('CONCERT:')){const parts=input.split('\n');const venue=parts.shift();const plan=parts.join('\n').trim();return {type:'콘서트',title:v.title,body:'공연장: '+venueLabel(venue)+(plan?' · 기획안: '+plan:'')};}return {type:v.type,title:v.title,body:labelKo(input)};}
 function voteMajorityText(v){
- if(v.status!=='진행 중')return v.status||'상태 확인 중';
  const n=Array.isArray(v.electors)?v.electors.length:0;
- if(n<=0)return '과반수 확인 중';
- const yes=Object.values(v.ballots||{}).filter(x=>x===true).length;
+ const ballots=Object.values(v.ballots||{}),yes=ballots.filter(x=>x===true).length,no=ballots.filter(x=>x===false).length;
  const remaining=Math.max(0,Math.floor(n/2)+1-yes);
- return remaining===0?'과반수 달성':'과반수까지 '+remaining+'명';
+ return `찬성 ${yes}${v.status==='진행 중'&&n>0?` (${remaining?'과반수까지 '+remaining+'명':'과반수 달성'})`:''} · 반대 ${no}`;
+}
+async function adminCloseVote(id){
+ if(groupBusy||me?.role!=='ADMIN'||!confirm('미투표자를 제외하고 마감합니다. 찬성이 반대보다 많으면 가결, 동률 또는 무투표는 부결됩니다. 마감할까요?'))return;
+ groupBusy=true;
+ try{const {error}=await sb.rpc('idol_admin_close_vote',{p_id:id});if(error)throw error;await loadGroups();await loadAlbums();}catch(e){alert(e.message)}finally{groupBusy=false}
 }
 function meetingRecordMarkup(v){
  const d=voteDisplay(v),kind='meeting:'+v.id,owner=me?.id||'';
  const existing=document.getElementById('meeting-'+v.id);
  const expanded=existing?.dataset.owner===owner?existing.open:recordListStates.get(recordListKey(kind))===true;
  const state=v.status||'상태 확인 중',tone=state==='가결'?'passed':state==='부결'?'rejected':'pending';
- return `<details id="meeting-${esc(v.id)}" class="post meeting-tile meeting-fold" data-record-list="${esc(kind)}" data-owner="${esc(owner)}" ${expanded?'open':''} ontoggle="updateRecordListState(this)"><summary><b class="meeting-title">${esc(d.title)}</b><span class="meeting-state ${tone}">${esc(state)}</span></summary><div class="meeting-detail"><small class="muted">${esc(d.type)}</small><p class="meeting-body">${esc(d.body)}</p>${state==='진행 중'?`<span class="meeting-majority">${esc(voteMajorityText(v))}</span><div class="row"><button onclick="vote('${v.id}',true)">찬성</button><button onclick="vote('${v.id}',false)">반대</button></div>`:''}</div></details>`;
+ return `<details id="meeting-${esc(v.id)}" class="post meeting-tile meeting-fold" data-record-list="${esc(kind)}" data-owner="${esc(owner)}" ${expanded?'open':''} ontoggle="updateRecordListState(this)"><summary><b class="meeting-title">${esc(d.title)}</b><span class="meeting-state ${tone}">${esc(state)}</span></summary><div class="meeting-detail"><small class="muted">${esc(d.type)}</small><p class="meeting-body">${esc(d.body)}</p><span class="meeting-majority">${esc(voteMajorityText(v))}</span>${state==='진행 중'?`<div class="row"><button onclick="vote('${v.id}',true)">찬성</button><button onclick="vote('${v.id}',false)">반대</button>${me?.role==='ADMIN'?`<button onclick="adminCloseVote('${v.id}')">투표 마감</button>`:''}</div>`:''}</div></details>`;
 }
 function groupPanel(g){if(g?.name==='그룹명 미정')return `<div class="card" id="founding">그룹 창설 정보를 불러오는 중...</div>`;return g?`<div class="card"><div class="row" style="justify-content:space-between"><h2>${esc(g.name)}</h2></div>${scene(members(g))}<p>공동 자금 ${money(g.cash)}</p><div id="groupFameOverview" class="group-fame-overview"><span class="muted">그룹 인기 불러오는 중…</span></div><div class="row"><button onclick="proposal('앨범 제작')">앨범 제작</button></div></div><div id="proposal"></div><div class="card meeting-card"><h3>그룹 회의</h3>${groupData.votes.filter(v=>v.gid===g.id&&visibleMeeting(v)).map(meetingRecordMarkup).join('')||'안건 없음'}</div>`:`<div class="card"><button onclick="openFounding()">그룹 만들기</button><div id="founding"></div></div>`;}
 let concertBusy=false;
@@ -853,8 +856,8 @@ function showVotePopup(data){
   return;
  }
  clearVotePopup();const box=document.createElement('div');box.id='meetingPopup';box.dataset.vote=v.id;box.dataset.display=displayKey;
- box.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="meetingPopupTitle"><div class="meeting-popup-head"><b id="meetingPopupTitle">그룹 회의 · 새 안건</b><span class="meeting-pending-count">${pending.length}건 미참여</span></div><div class="meeting-popup-body"><small>${esc(voteDisplay(v,data).type)}</small><h2>${esc(voteDisplay(v,data).title)}</h2><p>${esc(voteDisplay(v,data).body)}</p><p class="meeting-majority" aria-live="polite">${esc(voteMajorityText(v))}</p><div class="meeting-popup-buttons"><button data-yes="true">찬성</button><button data-yes="false">반대</button></div><div class="meeting-popup-error" aria-live="polite"></div></div></section>`;
- box.querySelectorAll('button').forEach(b=>b.onclick=()=>castPopupVote(v.id,b.dataset.yes==='true',box));document.body.appendChild(box);inboxPlay();
+ box.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="meetingPopupTitle"><div class="meeting-popup-head"><b id="meetingPopupTitle">그룹 회의 · 새 안건</b><span class="meeting-pending-count">${pending.length}건 미참여</span></div><div class="meeting-popup-body"><small>${esc(voteDisplay(v,data).type)}</small><h2>${esc(voteDisplay(v,data).title)}</h2><p>${esc(voteDisplay(v,data).body)}</p><p class="meeting-majority" aria-live="polite">${esc(voteMajorityText(v))}</p><div class="meeting-popup-buttons"><button data-yes="true">찬성</button><button data-yes="false">반대</button>${me?.role==='ADMIN'?'<button data-close-vote>투표 마감</button>':''}</div><div class="meeting-popup-error" aria-live="polite"></div></div></section>`;
+ box.querySelectorAll('button').forEach(b=>b.onclick=()=>b.hasAttribute('data-close-vote')?adminCloseVote(v.id):castPopupVote(v.id,b.dataset.yes==='true',box));document.body.appendChild(box);inboxPlay();
 }
 async function castPopupVote(id,yes,box){if(popupVoteBusy||groupBusy)return;popupVoteBusy=true;groupBusy=true;box.querySelectorAll('button').forEach(b=>b.disabled=true);try{const {error}=await sb.rpc('idol_group_command',{p_op:'vote',p_id:id,p_yes:yes});if(error)throw error;clearVotePopup();await loadGroups();dailyRefresh(false)}catch(e){box.querySelector('.meeting-popup-error').textContent=e.message;box.querySelectorAll('button').forEach(b=>b.disabled=false);await pollMeetingPopup()}finally{popupVoteBusy=false;groupBusy=false}}
 async function pollMeetingPopup(){if(votePollBusy||!me||page!=='home'||document.visibilityState!=='visible')return;votePollBusy=true;const owner=me.id;try{const {data,error}=await readRPC('idol_group_state');if(!error&&me?.id===owner&&page==='home'){showVotePopup(data);const g=data.groups.find(x=>x.members.includes(owner));if(g?.name!==group()?.name){await loadGroups()}else if(g?.name==='그룹명 미정'){await loadFounding()}}}finally{votePollBusy=false}}

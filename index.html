@@ -168,7 +168,7 @@ async function idolFlush(){
  idolTimer=null;if(!me||document.hidden)return;const kinds=new Set(idolDirty);idolDirty.clear();
  if([...kinds].some(k=>['chat','feed','ai','stage','boble'].includes(k)))inboxRequest(0);
  if(document.hidden)return;
- if(kinds.has('event'))worldRefresh(true);
+ if(kinds.has('event')){worldPendingRefresh(true);worldRefresh(true);}
  if(kinds.has('album'))concertPopupRefresh(true);
  if(kinds.has('group')&&Date.now()-lastFoundingRead>15000)refreshFoundingPopup().catch(()=>{});
  if(kinds.has('stage')){refreshStageNames(true);inboxRequest(0);if(page==='fandom'){loadShips();loadFandom();}if(page==='career')loadCareer();if(page==='more')loadCharacterDirectory();if(page==='admin'){loadAdmin();loadAdminConsole();}}
@@ -1428,15 +1428,15 @@ document.addEventListener('online',()=>{if(me&&!document.hidden)retryCurrentPage
 
 // ── 운영 이벤트 / 공연 결과 알림 ──
 let worldOwner=null,worldState={events:[],members:[]},worldFetch=null,worldQueued=false,worldLastRead=0,worldLoadError='';
-let newsReplySnooze=new Map(),newsReplySent=new Set(),newsPendingFetch=null,newsPendingLast=0;
+let newsReplySnooze=new Map(),newsReplySent=new Set(),newsPendingFetch=null,newsPendingLast=0,newsPendingRows=null,newsPendingError='';
 let worldDismissed=new Set(),worldAutoTried=new Set(),worldRunning=new Set(),worldErrors=new Map(),worldDrafts=new Map(),worldBusy=false;
 let concertPopupRows=[],concertPopupFetch=null,concertPopupLast=0,concertPopupSeen=new Set();
 function worldCloseDialog(d){if(d?.isConnected){if(d.open)d.close();d.remove();}}
 function clearWorldNotices(){
  recordListStates.clear();
- worldCloseDialog($('#worldEventPopup'));worldCloseDialog($('#concertResultPopup'));
+ worldCloseDialog($('#worldEventPopup'));worldCloseDialog($('#newsReplyPopup'));worldCloseDialog($('#concertResultPopup'));$('#newsPendingBadge')?.remove();
  worldOwner=null;worldState={events:[],members:[]};worldFetch=null;worldQueued=false;worldLastRead=0;worldLoadError='';
- newsReplySnooze.clear();newsReplySent.clear();newsPendingFetch=null;newsPendingLast=0;worldDismissed=new Set();worldAutoTried=new Set();worldRunning=new Set();worldErrors=new Map();worldDrafts=new Map();worldBusy=false;
+ newsReplySnooze.clear();newsReplySent.clear();newsPendingFetch=null;newsPendingLast=0;newsPendingRows=null;newsPendingError='';worldDismissed=new Set();worldAutoTried=new Set();worldRunning=new Set();worldErrors=new Map();worldDrafts=new Map();worldBusy=false;
  concertPopupRows=[];concertPopupFetch=null;concertPopupLast=0;concertPopupSeen=new Set();
 }
 function worldEnsure(){if(worldOwner!==me?.id){clearWorldNotices();worldOwner=me?.id||null;}}
@@ -1491,14 +1491,14 @@ function replyStatus(e){if(me?.role!=='ADMIN'||!Array.isArray(e.reply_status))re
 function newsPreviewDraft(initial,regenerate){return new Promise(resolve=>{const d=document.createElement('dialog');d.className='world-dialog';d.style.width='min(700px,calc(100% - 26px))';d.innerHTML=`<div class="world-dialog-head"><b>후속 기사 미리보기 및 편집</b><button type="button" class="draft-close">닫기</button></div><div class="world-dialog-body"><label>기사 제목<input class="draft-title" maxlength="120"></label><label>기사 본문<textarea rows="12" maxlength="5000" class="draft-input"></textarea></label><p class="muted draft-count"></p><label>후속 기사 댓글 (한 줄에 하나)<textarea rows="7" maxlength="3000" class="draft-comments"></textarea></label><h2>공개 미리보기</h2><div class="draft-preview" style="white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid #c9c7b9;background:#fffdf7"></div><p class="muted">발행 전까지 참여자에게 공개되지 않습니다.</p><button type="button" class="draft-retry">AI 재생성</button> <button type="button" class="draft-publish">후속 기사 발행</button></div>`;const input=d.querySelector('.draft-input'),preview=d.querySelector('.draft-preview'),publish=d.querySelector('.draft-publish');const comments=d.querySelector('.draft-comments');const title=d.querySelector('.draft-title'),retry=d.querySelector('.draft-retry');title.value=String(initial.headline||'');input.value=String(initial.body||'');comments.value=(initial.comments||[]).join('\n');const update=()=>{preview.textContent=title.value+'\n\n'+input.value+'\n\n네티즌 댓글\n'+comments.value;d.querySelector('.draft-count').textContent=input.value.length+' / 5000자';publish.disabled=!title.value.trim()||!input.value.trim()||title.value.length+input.value.length+2>5000||retry.disabled;};title.oninput=input.oninput=comments.oninput=update;retry.onclick=async()=>{if(!confirm('현재 편집 내용을 새 초안으로 교체할까요?'))return;retry.disabled=true;retry.textContent='생성 중…';update();try{const next=await regenerate();title.value=next.headline||'';input.value=next.body||'';comments.value=(next.comments||[]).join('\n');}catch(e){alert(e.message);}finally{retry.disabled=false;retry.textContent='AI 재생성';update();}};update();const finish=value=>{worldCloseDialog(d);resolve(value);};d.querySelector('.draft-close').onclick=()=>finish(null);d.addEventListener('cancel',e=>{e.preventDefault();finish(null);});publish.onclick=()=>finish({body:title.value.trim()+'\n\n'+input.value.trim(),comments:comments.value.trim()});document.body.append(d);try{d.showModal();}catch(e){d.remove();resolve(null);}});}
 async function newsFollowup(id){if(newsApplying)return;newsApplying=true;try{const call=async input=>{const {data,error}=await sb.functions.invoke('idol-ai',{body:{mode:'news_followup',event_input:input}});if(error){let msg=error.message;try{msg=(await error.context.json()).error||msg}catch{}throw Error(msg);}return data;};const draft=await call({id});const body=await newsPreviewDraft(draft,()=>call({id}));if(!body?.body?.trim())return;if(!confirm('후속 기사를 공개하고 수치 변동을 적용할까요?'))return;await call({id,publish:true,...body});await worldRefresh(true);dailyRefresh(false).catch(()=>{});if(page==='fandom')loadShips();}catch(e){alert(e.message);}finally{newsApplying=false;}}
 async function newsReply(id){
- const e=worldState.events.find(x=>x.id===id);if(!me||!e?.needs_reply||newsReplySent.has(id)||$('#worldEventPopup')||document.hidden)return;
- const owner=me.id,d=document.createElement('dialog');d.id='worldEventPopup';d.className='world-dialog';d.dataset.event=id;d.dataset.reply='1';
+ const e=newsOutstanding().find(x=>x.id===id);if(!me||!e||newsReplySent.has(id)||$('#newsReplyPopup')||document.hidden)return;
+ const owner=me.id,d=document.createElement('dialog');d.id='newsReplyPopup';d.className='world-dialog';d.dataset.event=id;d.dataset.reply='1';
  d.innerHTML='<div class="world-dialog-head"><b>캐입 답변 요청 · 미제출</b><button type="button" class="world-close">나중에</button></div><div class="world-dialog-body"><h2>'+esc(e.headline)+'</h2>'+'<p class="world-copy">'+esc(e.incident||'')+'</p><p class="world-copy">'+esc(e.agency_statement||'')+'</p><p class="muted">제출할 때까지 다시 안내됩니다. 나중에를 누르면 1분 후 또는 화면 이동 시 다시 표시됩니다.</p><textarea maxlength="5000" rows="6" placeholder="캐입 답변"></textarea><button type="button" class="reply-send">제출</button></div>';
  const input=d.querySelector('textarea');input.value=worldDrafts.get(id)||'';input.oninput=()=>worldDrafts.set(id,input.value);
  document.body.append(d);try{d.showModal();}catch(err){d.setAttribute('open','');d.style.cssText='position:fixed;inset:0;margin:auto;z-index:2147483647;max-height:90vh;overflow:auto';console.warn('캐입 팝업 대체 표시',err);}inboxPlay();let sending=false;
  const close=()=>{if(sending)return;newsReplySnooze.set(id,{until:Date.now()+60000,page});worldCloseDialog(d);};
  d.querySelector('.world-close').onclick=close;d.addEventListener('cancel',ev=>{ev.preventDefault();close();});
- d.querySelector('.reply-send').onclick=async ev=>{const b=ev.currentTarget,body=input.value.trim();if(!body||sending)return;sending=true;b.disabled=true;try{const {error}=await sb.rpc('idol_news_reply',{p_id:id,p_body:body});if(error)throw error;if(me?.id!==owner)return;newsReplySent.add(id);worldDrafts.delete(id);newsReplySnooze.delete(id);worldCloseDialog(d);await worldRefresh(true);}catch(err){if(me?.id===owner)alert(err.message);}finally{sending=false;b.disabled=false;}};
+ d.querySelector('.reply-send').onclick=async ev=>{const b=ev.currentTarget,body=input.value.trim();if(!body||sending)return;sending=true;b.disabled=true;try{const {error}=await sb.rpc('idol_news_reply',{p_id:id,p_body:body});if(error)throw error;if(me?.id!==owner)return;newsReplySent.add(id);if(newsPendingRows)newsPendingRows=newsPendingRows.filter(e=>e.id!==id);worldState.events=worldState.events.map(e=>e.id===id?{...e,needs_reply:false}:e);worldDrafts.delete(id);newsReplySnooze.delete(id);worldCloseDialog(d);newsPendingBadge();worldPendingRefresh(true);await worldRefresh(true);}catch(err){if(me?.id===owner)alert(err.message);}finally{sending=false;b.disabled=false;}};
 }
 async function newsRetro(id,op){if(!confirm(op==='reply'?'관련 멤버 전원에게 캐입 답변을 요청할까요?':'다른 커플링을 랜덤 증감시킬까요?'))return;const {error}=await sb.rpc('idol_news_retro',{p_id:id,p_op:op});if(error)return alert(error.message);await worldRefresh(true);if(page==='fandom')loadShips();}
 function newsEditButton(e,part){return me?.role==='ADMIN'&&page==='admin'?'<button type="button" data-id="'+esc(e.id)+'" data-part="'+part+'" onclick="newsEdit(this.dataset.id,this.dataset.part)">기사 편집</button>':'';}
@@ -1552,26 +1552,56 @@ function worldPaint(){
  if(slot._worldHTML!==html){slot.innerHTML=html;slot._worldHTML=html;slot.querySelectorAll('details[data-world-event]').forEach(d=>{if(opened.has(d.dataset.worldEvent))d.open=true;});}
  slot.querySelectorAll('button[data-world-page]').forEach(b=>b.onclick=()=>{worldPageState.set(pageKey,Number(b.dataset.worldPage));worldPaint();});
 }
-// Lightweight personal article-reply watchdog, even when Realtime reports connected.
-function worldMergePending(events,pending){
- if(pending.error||!Array.isArray(pending.data))return events;
- const byId=new Map(pending.data.filter(e=>e?.id&&!newsReplySent.has(e.id)).map(e=>[e.id,{...e,kind:'news',needs_reply:true}]));
+// Article reply delivery is independent of the public article list and general read queue.
+function newsOutstanding(){
+ return (newsPendingRows??worldState.events.filter(e=>e.kind==='news'&&e.needs_reply)).filter(e=>e?.id&&e.status!=='cancelled'&&!newsReplySent.has(e.id));
+}
+function newsPendingBadge(){
+ if(!me)return;
+ const count=newsOutstanding().length,existing=$('#newsPendingBadge');
+ if(!count&&!newsPendingError){existing?.remove();return;}
+ const b=existing||document.createElement('button');b.id='newsPendingBadge';b.type='button';
+ b.style.cssText='font-size:11px;padding:5px 8px;white-space:normal;flex:0 0 auto;max-width:120px;background:#9b4666;color:white';
+ b.textContent=count?'캐입 요청 '+count+'건':'캐입 확인 실패 · 재시도';
+ b.title=newsPendingError||'미제출 기사 캐입 열기';
+ b.onclick=()=>{const first=newsOutstanding()[0];if(first){newsReplySnooze.delete(first.id);newsReply(first.id);}else worldPendingRefresh(true);};
+ if(!existing){const head=$('#head');if(head)head.before(b);}
+}
+function newsMaybePopup(){
+ if(!me||document.hidden||$('#newsReplyPopup'))return false;
+ const requested=newsOutstanding().find(e=>{const wait=newsReplySnooze.get(e.id);return !wait||Date.now()>=wait.until||wait.page!==page;});
+ if(!requested)return false;
+ newsReply(requested.id);return true;
+}
+function worldMergePending(events){
+ if(newsPendingRows===null)return events;
+ const byId=new Map(newsOutstanding().map(e=>[e.id,e]));
  const merged=events.map(e=>{if(e.kind!=='news')return e;const mine=byId.get(e.id);byId.delete(e.id);return {...mine,...e,needs_reply:!!mine};});
  return [...merged,...byId.values()];
 }
 async function worldPendingRefresh(force=false){
  if(!me||document.hidden)return;worldEnsure();
- if(worldFetch||newsPendingFetch||(!force&&Date.now()-newsPendingLast<15000))return;
+ if(newsPendingFetch||(!force&&Date.now()-newsPendingLast<15000))return newsPendingFetch;
  const owner=me.id;newsPendingLast=Date.now();
- const job=readRPC('idol_news_pending_mine',{}).catch(error=>({error}));
+ // One bounded personal request, independent of busy chat/album RPCs.
+ const job=deadline(async signal=>{
+  if(navigator.onLine===false)return {data:null,error:{message:'인터넷 연결 끊김'}};
+  const session=readSession();
+  if(session&&session.user?.id===owner){const result=await sameOriginRead('rpc/idol_news_pending_mine','POST',{},signal,session);if(result!==null)return result;}
+  if(signal.aborted)throw Error('조회 시간 초과');
+  return sdkRead(sb.rpc('idol_news_pending_mine',{}),signal);
+ },12000);
  newsPendingFetch=job;
  try{
   const pending=await job;
-  if(newsPendingFetch!==job||me?.id!==owner||worldOwner!==owner||worldFetch||pending.error||!Array.isArray(pending.data))return;
-  worldState={...worldState,events:worldMergePending(worldState.events,pending)};
-  const current=$('#worldEventPopup');
-  if(current?.dataset.reply==='1'&&!worldState.events.some(e=>e.id===current.dataset.event&&e.needs_reply))worldCloseDialog(current);
-  worldMaybePopup();worldPaint();
+  if(newsPendingFetch!==job||me?.id!==owner||worldOwner!==owner)return;
+  if(pending.error||!Array.isArray(pending.data)){newsPendingError=pending.error?.message||'서버 응답 형식 오류';newsPendingBadge();return;}
+  newsPendingError='';newsPendingRows=pending.data.filter(e=>e?.id&&!newsReplySent.has(e.id)).map(e=>({...e,kind:'news',needs_reply:true}));
+  worldState={...worldState,events:worldMergePending(worldState.events)};
+  const current=$('#newsReplyPopup');
+  if(current&&!newsOutstanding().some(e=>e.id===current.dataset.event))worldCloseDialog(current);
+  newsPendingBadge();newsMaybePopup();
+  try{worldPaint();}catch(error){console.warn('사건 목록 표시 실패',error);}
  }catch(error){console.warn('캐입 요청 자동 확인 실패',error);}
  finally{if(newsPendingFetch===job)newsPendingFetch=null;}
 }
@@ -1581,19 +1611,14 @@ async function worldRefresh(force=false){
  if(!force&&Date.now()-worldLastRead<15000){worldMaybePopup();return;}
  const owner=me.id;worldLastRead=Date.now();
  const work=(async()=>{try{
-  // Fetch personal outstanding requests independently of the public article list.
-  newsPendingLast=Date.now();
-  const pending=await readRPC('idol_news_pending_mine',{}).catch(error=>({error}));
-  if(me?.id!==owner||worldOwner!==owner)return;
-  const mergePending=events=>worldMergePending(events,pending);
-  if(!pending.error&&Array.isArray(pending.data)){worldState={...worldState,events:mergePending(worldState.events)};worldMaybePopup();}
-  else console.warn('개인 캐입 요청 조회 실패',pending.error);
+  // Do not wait for general article loading to deliver personal requests.
+  worldPendingRefresh();
   const {data,error}=await readRPC('idol_news_state',{});
   if(me?.id!==owner||worldOwner!==owner)return;if(error)throw error;
   if(!Array.isArray(data?.events))throw Error('이벤트 상태 조회 실패');
   const old=new Map(worldState.events.map(e=>[e.id,e.status]));
   const oldWave=JSON.stringify(worldState.events.filter(e=>Array.isArray(e.ship_wave)&&e.ship_wave.length).map(e=>[e.id,e.ship_wave]));
-  data.events=mergePending(data.events);worldState=data;worldLoadError='';worldMaybePopup();
+  data.events=worldMergePending(data.events);worldState=data;worldLoadError='';newsPendingBadge();worldMaybePopup();
   const newWave=JSON.stringify(data.events.filter(e=>Array.isArray(e.ship_wave)&&e.ship_wave.length).map(e=>[e.id,e.ship_wave]));
   if(oldWave!==newWave&&page==='fandom')loadShips();for(const e of data.events)if(e.status==='resolved'||e.status==='generating')worldErrors.delete(e.id);
   if(data.events.some(e=>e.status==='resolved'&&old.has(e.id)&&old.get(e.id)!=='resolved')){
@@ -1725,7 +1750,7 @@ function worldPublicMark(e,phase){const k=worldPublicKey(e,phase);worldDismissed
 function worldMaybePopup(){
  if(!me||document.hidden)return;
  const rows=worldState.events.filter(x=>x.status!=='cancelled');
- const requested=rows.find(x=>{const wait=newsReplySnooze.get(x.id);return x.needs_reply&&!newsReplySent.has(x.id)&&(!wait||Date.now()>=wait.until||wait.page!==page);});if(requested){if($('#worldEventPopup')||albumModalBlocked())return;newsReply(requested.id);return;}
+ if($('#newsReplyPopup')||newsMaybePopup())return;
  if($('#worldEventPopup'))return;
  const e=rows.find(x=>x.mine&&x.status==='pending'&&!x.my_submitted&&!worldDismissed.has(x.id+':pending'))
   ||rows.find(x=>x.mine&&x.status==='resolved'&&!x.my_seen&&!worldDismissed.has(x.id+':resolved'));
@@ -1814,13 +1839,14 @@ function concertShowPopup(c){
  retry.onclick=generate;if(!c.reaction)generate();
 }
 setInterval(()=>{
- if(!me||document.hidden)return;worldMaybePopup();concertMaybePopup();worldPendingRefresh();
+ if(!me||document.hidden)return;worldPendingRefresh();newsMaybePopup();worldMaybePopup();concertMaybePopup();
  if(Date.now()-worldLastRead>(idolLive?300000:45000))worldRefresh();
  if(Date.now()-concertPopupLast>(idolLive?300000:45000))concertPopupRefresh();
 },5000);
-function worldResumeNotices(){if(me&&!document.hidden){worldPendingRefresh(true);worldMaybePopup();concertMaybePopup();if(Date.now()-worldLastRead>60000)worldRefresh();if(Date.now()-concertPopupLast>60000)concertPopupRefresh();}}
+function worldResumeNotices(){if(me&&!document.hidden){worldPendingRefresh(true);newsMaybePopup();worldMaybePopup();concertMaybePopup();if(Date.now()-worldLastRead>60000)worldRefresh();if(Date.now()-concertPopupLast>60000)concertPopupRefresh();}}
 document.addEventListener('visibilitychange',worldResumeNotices);
 window.addEventListener('online',worldResumeNotices);
+window.addEventListener('focus',()=>{if(me&&!document.hidden&&Date.now()-newsPendingLast>3000)worldPendingRefresh(true);});
 
 boot();
 </script><style>

@@ -980,15 +980,15 @@ async function setTestMode(enabled){if(!confirm(enabled?'테스트 모드로 전
 // Notification/read state is scoped to this account and browser.
 const inboxStreams=['rp','ooc','feed'];
 let inboxOwner=null,inboxState={},inboxFlight=null,inboxQueued=false,inboxTimer=null,inboxAudio=null,inboxSound=true,inboxFounding=null,foundingBusy=false,foundingFetch=null;
-function inboxNewState(){return {cursor:null,pos:null,unread:0,notify:null,start:null,limit:140,rows:[],older:false,more:false,divider:null,skipReadUntil:0,onlyUnread:false,latest:null}}
+function inboxNewState(){return {cursor:null,pos:null,unread:0,notify:null,start:null,limit:140,rows:[],older:false,more:false,divider:null,skipReadUntil:0,onlyUnread:false,latest:null,jumpReadHold:false,seekBusy:false}}
 function inboxEnsure(){
  const id=me?.id||null;if(id===inboxOwner)return;
  inboxOwner=id;clearInboxAvatars();avatarOwner=id;inboxState=Object.fromEntries(inboxStreams.map(k=>[k,inboxNewState()]));inboxFounding=null;foundingFetch=null;
  const popup=$('#foundingVotePopup');if(popup)popup.remove();
  if(!id)return;
- try{const d=JSON.parse(localStorage.getItem('yenter-inbox-v1:'+id)||'{}');for(const k of inboxStreams){const saved=d[k]||{};inboxState[k].cursor=Number.isSafeInteger(saved.cursor)?saved.cursor:null;inboxState[k].pos=saved.pos||null;if(k==='feed')inboxState[k].onlyUnread=saved.onlyUnread===true;}inboxSound=d.sound!==false;}catch{inboxSound=true;}
+ try{const d=JSON.parse(localStorage.getItem('yenter-inbox-v1:'+id)||'{}');for(const k of inboxStreams){const saved=d[k]||{};inboxState[k].cursor=Number.isSafeInteger(saved.cursor)?saved.cursor:null;inboxState[k].pos=saved.pos||null;if(k==='feed'){inboxState[k].onlyUnread=saved.onlyUnread===true;inboxState[k].jumpReadHold=saved.jumpReadHold===true;}}inboxSound=d.sound!==false;}catch{inboxSound=true;}
 }
-function inboxSave(){if(!inboxOwner)return;try{localStorage.setItem('yenter-inbox-v1:'+inboxOwner,JSON.stringify({...Object.fromEntries(inboxStreams.map(k=>[k,{cursor:inboxState[k].cursor,pos:inboxState[k].pos,...(k==='feed'?{onlyUnread:inboxState[k].onlyUnread}:{})}])),sound:inboxSound}));}catch{}}
+function inboxSave(){if(!inboxOwner)return;try{localStorage.setItem('yenter-inbox-v1:'+inboxOwner,JSON.stringify({...Object.fromEntries(inboxStreams.map(k=>[k,{cursor:inboxState[k].cursor,pos:inboxState[k].pos,...(k==='feed'?{onlyUnread:inboxState[k].onlyUnread,jumpReadHold:!!inboxState[k].jumpReadHold}:{})}])),sound:inboxSound}));}catch{}}
 // Feed read controls reuse the existing per-character local read cursor.
 // A sibling overlay never changes the feed's scroll height or reading cursor.
 function feedViewportMarkup(id){
@@ -1005,16 +1005,18 @@ function feedPaintJumpButton(){
  const ready=!!el.dataset.inboxReady&&el.clientHeight>0;
  const away=el.scrollHeight-el.clientHeight-el.scrollTop>64;
  btn.hidden=!ready||(!s.jumpBusy&&!away&&!feedJumpHasLater(s));
- btn.disabled=!!s.jumpBusy;
+ btn.disabled=!!s.jumpBusy||!!s.seekBusy;
  btn.setAttribute('aria-busy',String(!!s.jumpBusy));
 }
 async function feedJumpLatest(btn){
  const el=inboxElement('feed'),s=inboxState.feed,owner=me?.id;
- if(!owner||!el?.dataset.inboxReady||!s||s.jumpBusy||btn!==el.parentElement?.querySelector('.feed-jump-bottom'))return;
+ if(!owner||!el?.dataset.inboxReady||!s||s.jumpBusy||s.seekBusy||btn!==el.parentElement?.querySelector('.feed-jump-bottom'))return;
  const stillHere=()=>me?.id===owner&&inboxState.feed===s&&inboxElement('feed')===el;
+ // Freeze the read frontier before any asynchronous work or programmatic scrolling.
+ // Persist it so a normal refresh/reopen cannot mark the skipped entries as read.
+ s.jumpReadHold=true;s.jumpBusy=true;inboxSave();feedPaintJumpButton();
  try{
   if(feedJumpHasLater(s)){
-   s.jumpBusy=true;feedPaintJumpButton();
    // Wait for any already-running snapshot; only fetch if the newest page is absent.
    if(inboxFlight)await inboxFlight;
    if(!stillHere())return;
@@ -1032,7 +1034,11 @@ async function feedJumpLatest(btn){
   if(typeof el.scrollTo==='function')el.scrollTo({top:el.scrollHeight,behavior});else el.scrollTop=el.scrollHeight;
   requestAnimationFrame(feedPaintJumpButton);
  }finally{
-  s.jumpBusy=false;if(stillHere())feedPaintJumpButton();
+  s.jumpBusy=false;
+  if(stillHere()){
+   if(s.latest!==null&&(s.cursor??0)>=s.latest){s.jumpReadHold=false;inboxSave();}
+   feedPaintJumpButton();
+  }
  }
 }
 function feedReadToolbar(){
@@ -1042,13 +1048,13 @@ function feedPaintControls(){
  const s=inboxState.feed;if(!s)return;
  document.querySelectorAll('[data-feed-filter]').forEach(b=>{
   const on=(b.dataset.feedFilter==='unread')===s.onlyUnread;
-  b.setAttribute('aria-pressed',String(on));
+  b.setAttribute('aria-pressed',String(on));b.disabled=!!s.seekBusy;
  });
  document.querySelectorAll('[data-feed-count]').forEach(el=>{
   el.textContent=s.latest===null?'조회 중…':(s.unread||0).toLocaleString('ko-KR')+'개 안 읽음';
  });
  document.querySelectorAll('[data-feed-markall]').forEach(b=>{
-  b.disabled=s.latest===null||s.cursor===null||s.latest<=s.cursor||s.markAllBusy===true;
+  b.disabled=s.latest===null||s.cursor===null||s.latest<=s.cursor||s.markAllBusy===true||!!s.seekBusy;
  });
 }
 function feedReadLine(seq,s){
@@ -1069,28 +1075,59 @@ function feedRenderCached(){
  if(s?.cached&&el?.dataset.inboxReady)inboxRender('feed',s.cached,el);
  inboxBadges();
 }
-function feedSetFilter(onlyUnread){
+// A window beginning after the read frontier can omit earlier unread posts.
+function feedWindowCoversUnreadStart(s){
+ if(s.latest===null||s.cursor===null)return false;
+ if(s.latest<=s.cursor)return true;
+ return s.rows.some(m=>m.seq>s.cursor)&&
+        (s.rows[0]?.seq<=s.cursor||s.older===false);
+}
+async function feedSetFilter(onlyUnread){
  if(!me)return;inboxEnsure();
- const s=inboxState.feed;if(s.onlyUnread===onlyUnread)return;
+ const s=inboxState.feed,owner=me.id;
+ if(s.seekBusy||s.jumpBusy)return;
+ // Re-selecting unread after a jump also returns to the oldest unread record.
+ if(s.onlyUnread===onlyUnread&&!(onlyUnread&&
+   (s.jumpReadHold||(!feedWindowCoversUnreadStart(s)&&s.unread>0))))return;
  s.onlyUnread=onlyUnread;s.pos=null;inboxSave();
  feedRenderCached();
- // Restore from the oldest available unread row, without extra polling.
  const el=inboxElement('feed');
- if(onlyUnread&&el)el.scrollTop=0;
- // When the previous page was entirely read, fetch once around the current
- // cursor. No request is made if the cached window already has unread rows.
- if(onlyUnread&&s.unread>0&&!s.rows.some(m=>m.seq>(s.cursor??0))){
-  s.start=null;s.pos=null;s.etag=null;
-  inboxRefresh();
+ if(!onlyUnread||!el)return;
+ el.scrollTop=0;
+ const current=()=>me?.id===owner&&inboxState.feed===s&&
+                    inboxElement('feed')===el&&s.onlyUnread;
+ // Reuse the window if it contains the read boundary. Otherwise seek around
+ // the saved cursor in one existing snapshot, never poll or call AI.
+ if(!feedWindowCoversUnreadStart(s)&&s.latest!==null&&s.latest>s.cursor){
+  s.seekBusy=true;feedPaintControls();feedPaintJumpButton();
+  try{
+   if(inboxFlight)await inboxFlight;
+   if(!current())return;
+   if(!feedWindowCoversUnreadStart(s)){
+    s.before=null;s.target=null;s.start=null;s.pos=null;s.etag=null;s.limit=140;
+    await inboxRefresh();
+    if(!current())return;
+   }
+  }finally{
+   s.seekBusy=false;
+   if(current()){feedPaintControls();feedPaintJumpButton();}
+  }
+ }
+ if(!current())return;
+ el.scrollTop=0;
+ // In unread-only mode automatic reading is already off. Re-enable the
+ // ordinary full-feed behaviour only after the unread frontier is recovered.
+ if(feedWindowCoversUnreadStart(s)){
+  s.jumpReadHold=false;inboxSave();
  }
 }
 function feedMarkThrough(seq){
  if(!me)return;inboxEnsure();
  const s=inboxState.feed,old=s.cursor??0;
- if(s.cursor===null||s.latest===null||!Number.isSafeInteger(seq)||seq<=old||seq>s.latest||!s.rows.some(m=>m.seq===seq))return;
+ if(s.seekBusy||s.cursor===null||s.latest===null||!Number.isSafeInteger(seq)||seq<=old||seq>s.latest||!s.rows.some(m=>m.seq===seq))return;
  s.cursor=seq;
  s.unread=seq>=s.latest?0:Math.max(0,s.unread-s.rows.filter(m=>m.seq>old&&m.seq<=seq).length);
- s.divider=seq;
+ s.divider=seq;if(seq>=s.latest)s.jumpReadHold=false;
  if(s.onlyUnread){s.pos=null;feedRenderCached();const el=inboxElement('feed');if(el)el.scrollTop=0;}
  else{feedPaintEntries();inboxBadges();}
  inboxSave();
@@ -1105,7 +1142,7 @@ async function feedMarkAll(){
   // restore the previous unread count.
   if(inboxFlight)await inboxFlight;
   if(me?.id!==owner||inboxState.feed!==s)return;
-  s.cursor=Math.max(s.cursor??0,s.latest??0);s.divider=s.cursor;s.unread=0;s.pos=null;
+  s.cursor=Math.max(s.cursor??0,s.latest??0);s.divider=s.cursor;s.unread=0;s.pos=null;s.jumpReadHold=false;
   inboxSave();feedRenderCached();
   // Recenter the next normal refresh near the new read boundary.
   s.start=null;s.pos=null;s.etag=null;
@@ -1130,7 +1167,7 @@ function inboxObserve(k){
  const r=el.getBoundingClientRect(),top=Math.max(r.top,0),bottom=Math.min(r.bottom,innerHeight);
  if(bottom-top<35)return;
  const pos=inboxAnchor(el);if(pos)s.pos=pos;
- if(k==='feed'&&s.onlyUnread){inboxSave();return;}
+ if(k==='feed'&&(s.onlyUnread||s.jumpReadHold||s.jumpBusy||s.seekBusy)){inboxSave();return;}
  let max=s.cursor??0;
  for(const node of el.querySelectorAll('[data-inbox-seq]')){const q=node.getBoundingClientRect(),seq=Number(node.dataset.inboxSeq);if(q.bottom<=bottom+3&&q.bottom>top+1)max=Math.max(max,seq);}
  if(max>(s.cursor??0)){const old=s.cursor??0;s.unread=Math.max(0,s.unread-s.rows.filter(x=>x.seq>old&&x.seq<=max&&(k==='feed'||!x.mine)).length);s.cursor=max;if(k==='feed')feedPaintEntries();inboxBadges();}

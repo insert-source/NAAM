@@ -2039,7 +2039,11 @@ async function endingTeamDraw(host=document.getElementById('endingTeamPhotos'),d
  members.forEach((m,i)=>{const x=[274,640,1010][i%3],row=Math.floor(i/3),bottom=[444,679,904][row],a=document.createElement('canvas');a.width=a.height=112;drawIdol(a,m.appearance);
  const pixels=a.getContext('2d').getImageData(0,0,112,112).data;let l=112,r=0,t=112,b=0;for(let y=0;y<112;y++)for(let x=0;x<112;x++)if(pixels[(y*112+x)*4+3]){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}
  if(r>=l&&b>=t){const sw=r-l+1,sh=b-t+1,k=Math.min(145/sh,118/sw);c.drawImage(a,l,t,sw,sh,Math.round(x-sw*k/2),Math.round(bottom-sh*k),Math.round(sw*k),Math.round(sh*k));}
- const nameY=[469,703,929][row];c.fillStyle='#fff0f3';c.fillRect(x-109,nameY-13,218,26);
+ const nameY=[469,703,929][row], mint=(i%2===1);
+ // One continuous pixel nameplate, including its border and interior.
+ c.fillStyle=mint?'#347e70':'#b94e79';
+ const plate=(inset)=>{const L=x-124+inset,R=x+124-inset,T=nameY-21+inset,B=nameY+21-inset,K=12; c.beginPath();c.moveTo(L+K,T);c.lineTo(R-K,T);c.lineTo(R-K,T+4);c.lineTo(R,T+4);c.lineTo(R,B-4);c.lineTo(R-K,B-4);c.lineTo(R-K,B);c.lineTo(L+K,B);c.lineTo(L+K,B-4);c.lineTo(L,B-4);c.lineTo(L,T+4);c.lineTo(L+K,T+4);c.closePath();c.fill();};
+ plate(0);c.fillStyle=mint?'#e4f7ef':'#fff0f3';plate(3);
  c.font='700 27px EndingNameFont, GameFont, monospace';c.fillStyle='#38232e';c.textAlign='center';c.textBaseline='middle';c.fillText(m.character_name+(m.stage_name&&m.stage_name!==m.character_name?' ('+m.stage_name+')':''),x,[469,703,929][row],218);
  });
  c.font='700 24px EndingNameFont, GameFont, monospace';c.fillStyle='#38232e';c.textAlign='center';c.textBaseline='middle';c.fillText(d.completed_at?new Date(d.completed_at).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}):'',640,1095);host.replaceChildren(cv);

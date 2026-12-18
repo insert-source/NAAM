@@ -2432,3 +2432,15 @@ button.feed-jump-bottom:disabled{opacity:.7;cursor:wait}
 #endingOverlay #endingReplyPreview[open]{display:block!important;}
 #endingOverlay #endingForm textarea:not(:disabled),#endingOverlay #endingForm select:not(:disabled){pointer-events:auto!important;user-select:text!important;}
 </style>
+<style id="ending-chat-layout-fix">
+#endingOverlay[open]:has(> #endingChat){box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1040px) minmax(300px,360px);justify-content:center;align-items:start;gap:18px;padding:18px;overflow:auto}
+#endingOverlay[open]:has(> #endingChat)>.end-wrap{min-width:0;width:100%;max-width:none;margin:0;padding:0 0 48px}
+#endingOverlay>#endingChat{position:sticky;top:0;align-self:start;box-sizing:border-box;width:100%;min-width:0;max-width:none;margin:0;padding:0;background:var(--paper,#fffaf0);color:var(--ink,#453b3b);border:1px solid var(--line,#bca9a0);box-shadow:3px 3px #66565330;border-radius:4px;display:flex;flex-direction:column;height:calc(100dvh - 36px);overflow:hidden}
+#endingChat>header{position:static;display:flex;align-items:center;gap:6px;flex:none;padding:10px;background:var(--mint,#a8d9cc);border-bottom:1px solid var(--line,#bca9a0)}
+#endingChat>header b{flex:1}#endingChat button{font:inherit;white-space:nowrap}#endingChat .ending-chat-body{display:flex;flex-direction:column;flex:1;min-height:0;gap:8px;padding:10px;overflow:hidden}
+#endingChat .chat-tabs{display:flex;flex:none;gap:6px}#endingChat .chat-tabs button{flex:1;min-width:0}#endingChat .chat-tabs .selected{background:var(--pink,#efb5c5)}
+#endingChat .ending-chat-log{flex:1;min-height:0;height:auto!important;max-height:none!important;overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere;background:white;border:1px solid var(--line,#bca9a0);padding:8px}
+#endingChat form{display:flex;gap:6px;flex:none;align-items:stretch;margin:0}#endingChat textarea{flex:1;min-width:0;width:100%;height:76px;resize:none;box-sizing:border-box;font:inherit}#endingChat .ending-chat-status{flex:none;font-size:11px}
+#endingOverlay>#endingChat.collapsed{height:auto}#endingChat.collapsed .ending-chat-body{display:none}
+@media(max-width:900px){#endingOverlay[open]:has(> #endingChat){display:block;padding:12px 12px 76px}#endingOverlay>#endingChat{position:fixed;top:auto;bottom:10px;right:10px;width:min(360px,calc(100vw - 20px));height:min(55dvh,480px);z-index:100}#endingOverlay>#endingChat.collapsed{height:auto}}
+</style>
